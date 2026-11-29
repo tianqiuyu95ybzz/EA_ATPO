@@ -22,6 +22,7 @@ stages; they are not package releases or claims of clinical validation.
 | V3 DDXPlus three-action paired pilot | [30-case Validate report](experiments/ea_atpo_v3/ddxplus_three_action_pilot_20261129/REPORT.md) | 30/30 same-state pairs passed. ANSWER 7/30, ASK 6/30, Standard Oracle 30/30. | One standalone binary ASK per case. No training or tree search. |
 | V3 DDXPlus single-layer ATPO integration | [Tree validation](experiments/ea_atpo_v3/ddxplus_atpo_tree_integration_20261129/REPORT.md) | 30/30 native ATPO trees completed; 90/90 root action values matched the paired pilot. Offline winners ANSWER 7, ASK 1, DEFER 22. | One ASK transition, native backup, no training. |
 | V3 DDXPlus public-state ASK | [One-step policy validation](experiments/ea_atpo_v3/ddxplus_public_state_ask_20261129/REPORT.md) | 30-case engineering gate passed. Independent 100 cases: ANSWER 14, Fixed-ASK 9, new ASK 10 correct. Neither ASK corrected a wrong direct answer. | Native one-step ATPO pairing. No training or multi-round search. |
+| V3 DDXPlus Base information diagnosis | [Diagnosis report](experiments/ea_atpo_v3/base_information_diagnosis_20261129/REPORT.md) | Stored Validate parsing and prompts match. Train 30: initial 2, one ASK 1, full recorded evidence 13 correct. | Paired frozen Base diagnostic only. |
 
 ## Result terminology
 
