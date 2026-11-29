@@ -19,6 +19,7 @@ stages; they are not package releases or claims of clinical validation.
 | V3 three-action environment audit | [IMCS-21 and DDXPlus feasibility](experiments/ea_atpo_v3/three_action_environment_audit_20261128/REPORT.md) | Author-distributed patient environments identified. DDXPlus BASD is the priority for one-case interface verification. | Read-only audit. No dataset download, model runs, or training. |
 | V3 DDXPlus BASD single-case smoke | [Historical restore gate](experiments/ea_atpo_v3/ddxplus_basd_smoke_test_20261128/BLOCKED_20261128.md) | Blocked before restore because the registered data files were unavailable on amax. | No data transfer or runtime test. |
 | V3 DDXPlus BASD official Validate acceptance | [Single-case result](experiments/ea_atpo_v3/ddxplus_basd_smoke_test_20261128/REPORT.md) | Previous data access blocker resolved on amax. All three official v2 files verified, two identical Reset states, one isolated ASK and an independent Gold Oracle check. | CPU only. Interface ready for a separate small three-action paired pilot. |
+| V3 DDXPlus three-action paired pilot | [30-case Validate report](experiments/ea_atpo_v3/ddxplus_three_action_pilot_20261129/REPORT.md) | 30/30 same-state pairs passed. ANSWER 7/30, ASK 6/30, Standard Oracle 30/30. | One standalone binary ASK per case. No training or tree search. |
 
 ## Result terminology
 

@@ -1,0 +1,28 @@
+Host: 63 (amax), 2026-11-29 UTC+08:00. CPU preflight and scoring; GPU 0 for one inference process.
+Base project commit: 5e3035d5a6c4e31a07d0c14c859ad10948756228 (clean detached worktree).
+BASD: 69e8cf50a15ebb8979a57bb1f30ba5bb7f587f66. env.py and sim_utils.py unchanged.
+Data: DDXPlus English v2 Validate, CC BY 4.0, Mila / DDXPlus contributors.
+Data and BASD checksums: ../ddxplus_basd_smoke_test_20261128/restore_manifest.json and prior smoke script.
+Base: Qwen/Qwen3-8B, b968826d9c46dd6066d109eabc6255188de91218, all ten files checked against the repository model manifest.
+Python 3.11.15, torch 2.11.0+cu130, CUDA runtime 13.0, transformers 5.6.0, accelerate 1.13.0.
+numpy 1.26.4, scipy 1.17.1, pandas 3.0.3, tqdm 4.67.3.
+GPU 0 NVIDIA RTX PRO 6000 Blackwell Server Edition, capability 12.0, NVIDIA driver 580.95.05.
+Before the run: both cards had 80,535 MiB free, each with one existing 16,694 MiB process; observed utilization varied.
+Inference gate: 79,979 MiB free; cap 24 GiB process allocator; measured peak allocation 15,731 MiB and reservation 15,808 MiB.
+GPU 0 device minimum sampled free: 64,069 MiB; by completion it was back to 80,535 MiB. Existing task continued. Its application throughput was unavailable.
+Model load: 5.120 s. All 60 generations completed at batch size 1 without OOM.
+
+Reproduce with the verified interpreter and the immutable paths for the repository, DDXPlus data, BASD source and local weights. Use new separate directories outside the checkout for private and aggregate output. Set PILOT_DIR to the directory containing this script and configuration. Only the aggregate outputs are intended for Git.
+
+umask 077
+mkdir -m 700 "$PRIVATE" "$PUBLISH"
+export PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+params=(--project "$PROJECT" --data "$DDX_DATA" --upstream "$BASD_DIR" --model "$BASE_MODEL"
+        --private "$PRIVATE" --publish "$PUBLISH" --config "$PILOT_DIR/config.yaml")
+CUDA_VISIBLE_DEVICES='' timeout 180 "$PY" -u "$PILOT_DIR/run_pilot.py" prepare "${params[@]}"
+CUDA_VISIBLE_DEVICES=0 timeout 600 "$PY" -u "$PILOT_DIR/run_pilot.py" infer "${params[@]}"
+CUDA_VISIBLE_DEVICES='' timeout 60 "$PY" -u "$PILOT_DIR/run_pilot.py" score "${params[@]}"
+
+Keep the final public copy of verified_state_isolation_checks.json as state_isolation_checks.json.
+The public paired_analysis.csv has only counts and fractions. The same-named private file contains row offsets, state hashes, targets, feedback, predictions, Gold, timing, costs and utility. model_inputs.json, evaluation_only.json and base_outputs.jsonl are private. File permissions were verified as 0600, with the private directory at 0700.

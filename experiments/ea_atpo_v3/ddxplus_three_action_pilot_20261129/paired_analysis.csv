@@ -1,0 +1,5 @@
+transition,cases,fraction
+wrong_to_correct,1,0.03333333333333333
+correct_to_wrong,2,0.06666666666666667
+both_correct,5,0.16666666666666666
+both_wrong,22,0.7333333333333333

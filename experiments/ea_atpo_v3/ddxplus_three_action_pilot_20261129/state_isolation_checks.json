@@ -1,0 +1,42 @@
+{
+  "append_only_public_projection_passed": 30,
+  "archive_rows_with_non_binary_or_missing_initial": {},
+  "ask_target_inputs": [
+    "initial_public_state",
+    "public_standalone_binary_action_catalog",
+    "fixed_seed"
+  ],
+  "available_gold_strata": 49,
+  "case_evidence_allowlist_passed": 30,
+  "case_specific_gold_field_in_model_input": false,
+  "cases_passed": 30,
+  "cases_selected": 30,
+  "distinct_ask_targets": 30,
+  "distinct_gold_strata": 30,
+  "distinct_initial_evidence": 30,
+  "eligible_standalone_binary_actions": 205,
+  "embedding_calls": 0,
+  "excluded_actions_by_type": {
+    "C": 10,
+    "M": 5,
+    "linked_binary": 3
+  },
+  "feedback_counts": {
+    "absent": 28,
+    "present": 2
+  },
+  "feedback_matches_archive_passed": 30,
+  "full_vector_single_coordinate_passed": 30,
+  "independent_gold_mapping_passed": 30,
+  "inference_input_shared_prefix_and_parameters": true,
+  "official_basd_revision": "69e8cf50a15ebb8979a57bb1f30ba5bb7f587f66",
+  "prompt_reconstructed_from_public_evidence_pairs": 30,
+  "public_observation_root_keys": [
+    "observed_evidence"
+  ],
+  "reset_seeds": [
+    20261129,
+    20261130
+  ],
+  "same_reset_passed": 30
+}

@@ -1,0 +1,14 @@
+{
+  "split": "official DDXPlus English v2 Validate",
+  "cases": 30,
+  "seed": 20261129,
+  "cohort_rule": "minimum stable hash per disease and initial evidence; seeded disease order; prefer unused initial evidence",
+  "ask_rule": "minimum stable hash over public initial evidence and unknown standalone binary evidence; no linked parents or children",
+  "ask_cost": 0.05,
+  "defer_cost": 0.20,
+  "model_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "max_new_tokens": 24,
+  "batch_size": 1,
+  "enable_thinking": false,
+  "do_sample": false
+}
