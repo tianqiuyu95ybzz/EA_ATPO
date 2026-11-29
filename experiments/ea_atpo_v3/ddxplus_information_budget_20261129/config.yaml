@@ -1,0 +1,16 @@
+{
+  "base_commit": "afc88133ddd7ae4e7bda5f959d7c4ca6a13dbeb3",
+  "sample_seed": 2026112903,
+  "train_rows": 1025602,
+  "train_sha256": "174ae1d56f36a15b7144838ecd214e1e1748a5369fc90c559529b6dc6ecfb218",
+  "train_member": "release_train_patients",
+  "sample_cases": 60,
+  "candidate_pool": 512,
+  "same_initial_jaccard_cutoff": 0.90,
+  "primary_budgets": [0, 1, 2, 3, 4, 8],
+  "diagnostic_intermediate_budgets": [5, 6, 7],
+  "ask_cost": 0.05,
+  "defer_cost": 0.20,
+  "full_condition": "FULL_EVIDENCE_DIAGNOSTIC_UPPER_BOUND",
+  "value_tolerance": 1e-9
+}

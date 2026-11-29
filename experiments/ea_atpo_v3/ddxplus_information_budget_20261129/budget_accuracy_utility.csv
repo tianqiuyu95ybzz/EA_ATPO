@@ -1,0 +1,11 @@
+budget,role,cases,correct,accuracy,parse_failures,corrections,breaks,both_correct,both_wrong,prediction_changes,net_correct,executed_queries,positive_feedback,negative_feedback,new_revealed_features,new_positive_evidence,total_ask_cost,ask_cost_per_case,mean_utility,beats_defer,ties_defer,ask_unique_best,answer_unique_best,defer_unique_best,ask_defer_top_ties
+0,primary,60,12,0.2,3,0,0,12,48,0,0,0,0,0,0,0,0.0,0.0,0.2,12,0,0,12,48,0
+1,primary,60,8,0.13333333,2,0,4,8,48,31,-4,60,9,51,60,9,3.0,0.05,0.08333333,8,0,0,12,48,0
+2,primary,60,5,0.08333333,1,0,7,5,48,34,-7,120,23,97,120,23,6.0,0.1,-0.01666667,5,0,0,12,48,0
+3,primary,60,7,0.11666667,3,0,5,7,48,36,-5,180,29,151,180,29,9.0,0.15,-0.03333333,7,0,0,12,48,0
+4,primary,60,8,0.13333333,6,1,5,7,47,40,-4,240,38,202,240,38,12.0,0.2,-0.06666667,0,8,0,12,47,1
+5,step_diagnostic,60,9,0.15,1,3,6,6,45,43,-3,300,45,255,300,45,15.0,0.25,-0.1,0,0,0,12,48,0
+6,step_diagnostic,60,8,0.13333333,2,2,6,6,46,40,-4,360,54,306,360,54,18.0,0.3,-0.16666667,0,0,0,12,48,0
+7,step_diagnostic,60,7,0.11666667,3,1,6,6,47,43,-5,420,63,357,420,63,21.0,0.35,-0.23333333,0,0,0,12,48,0
+8,primary,60,5,0.08333333,1,1,8,4,47,46,-7,480,71,409,480,71,24.0,0.4,-0.31666667,0,0,0,12,48,0
+FULL_EVIDENCE_DIAGNOSTIC_UPPER_BOUND,upper_bound,60,19,0.31666667,1,14,7,5,34,53,7,,,,,,,,,,,,,,

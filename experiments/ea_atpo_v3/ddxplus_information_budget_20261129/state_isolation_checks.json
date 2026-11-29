@@ -1,0 +1,29 @@
+{
+  "append_only_public_state_trajectories": 60,
+  "binary_question_types": {
+    "binary_antecedent": 212,
+    "binary_symptom": 268
+  },
+  "cases": 60,
+  "full_evidence_offline_only": true,
+  "gold_and_hidden_fields_allowed_in_ask_policy": false,
+  "legal_single_coordinate_basd_steps": 480,
+  "max_context_tokens": 810,
+  "model_decodes": 600,
+  "model_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "non_public_fields_in_operational_prompt": false,
+  "official_feedback_against_archive_checked": 480,
+  "prefixes_per_case": 9,
+  "prior_train_indices_excluded": 30,
+  "runtime": {
+    "accelerate": "1.13.0",
+    "cuda": "13.0",
+    "free_before_mib": 79775,
+    "gpu_peak_allocated_mib": 15989,
+    "model_files_verified": 10,
+    "torch": "2.11.0+cu130",
+    "transformers": "5.6.0"
+  },
+  "sample_rejections": {},
+  "within_cohort_and_prior_similarity_check_passed": 60
+}
