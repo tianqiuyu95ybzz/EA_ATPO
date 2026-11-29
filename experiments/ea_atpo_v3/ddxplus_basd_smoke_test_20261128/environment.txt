@@ -1,18 +1,26 @@
-Status: BLOCKED before restore; no BASD runtime was started.
-Host alias: amax (63).
+Status: PASSED. CPU-only execution on amax (63), 2026-11-29 12:50:15–12:51:10 +08:00.
+Exit: 0. stderr: 0 bytes. Runtime: approximately 55 s.
 BASD upstream: https://github.com/mila-iqia/ddxplus
-BASD pinned commit: 69e8cf50a15ebb8979a57bb1f30ba5bb7f587f66
-Reviewed entry points: code/basd/env.py and code/basd/sim_utils.py
-Source runtime imports: numpy, scipy.stats, tqdm and pandas via sim_utils.
-No BASD dependency lock identified in the upstream tree.
-Observed from installed-package metadata without importing packages.
-System Python: 3.13.9, torch distribution metadata 2.9.0.
-Candidate atpo-cu130 Python: 3.11.15
-torch distribution metadata: 2.11.0
+BASD revision: 69e8cf50a15ebb8979a57bb1f30ba5bb7f587f66
+env.py SHA-256: 6bf2ac6018ea6f4d3af715a033164bc738c1e19b7fbc3bceb2a909919f5e9d46
+sim_utils.py SHA-256: 1eace3f6ba0ed9f7485c4e31efb31a92b210d030e415959cc8a082bc67a2e1dc
+Python: 3.11.15 (existing atpo-cu130 environment)
+PyTorch distribution metadata: 2.11.0 (not imported)
 numpy: 1.26.4
 scipy: 1.17.1
 pandas: 3.0.3
 tqdm: 4.67.3
-pyarrow: 24.0.0
-gym, gymnasium: not installed in candidate environment
-Runtime compatibility, case locator, seed and execution configuration: not tested or selected.
+pyarrow: 24.0.0 (installed, not required by the smoke script)
+Case: official Validate, zero-based environment and archive row index 0.
+Seeds: 1000 for initialization and first Reset, 1001 for second Reset.
+BASD configuration: train=false, no_initial_evidence=false, interaction_length=30, include_turns_in_state=false, no_differential=false.
+One step used a single binary evidence without reverse parent linkage. No model loaded.
+
+Set BASD_PYTHON to the environment interpreter, DDX_DATA to the controlled data directory and BASD_DIR to a directory with the unchanged code/basd/env.py and code/basd/sim_utils.py from the pinned revision. Run from this artifact directory. Use a fresh private output path outside the Git checkout.
+
+umask 077
+CUDA_VISIBLE_DEVICES='' PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2 \
+  timeout 180 "$BASD_PYTHON" -u ddxplus_basd_smoke_test.py \
+  --data "$DDX_DATA" --upstream "$BASD_DIR" --private-output "$DDX_PRIVATE_OUTPUT"
+
+The script validates three data SHA-256 values and both official source SHA-256 values before loading the environment. Standard output is an aggregate validation summary. Detailed data remains in the controlled output file.
