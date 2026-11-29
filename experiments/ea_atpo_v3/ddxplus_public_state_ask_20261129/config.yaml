@@ -1,0 +1,14 @@
+{
+  "base_commit": "9a1325002c08499c110bb2fab3737839cbb84b4e",
+  "policy": "membership_balance_v1",
+  "evaluation_seed": 2026112901,
+  "evaluation_n": 100,
+  "regression_n": 30,
+  "exclude_historical_first_rows": 50,
+  "candidate_buckets": [[1, 1], [2, 5], [6, 49]],
+  "gamma": 1.0,
+  "answer_cost": 0.0,
+  "ask_cost": 0.05,
+  "defer_cost": 0.20,
+  "value_tolerance": 1e-9
+}

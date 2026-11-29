@@ -1,0 +1,43 @@
+{
+  "candidate_selection_uses_base_prediction": false,
+  "eligible_actions": 205,
+  "embedding_calls": 0,
+  "evaluation": {
+    "case_local_public_view_cache_hits": 113,
+    "fresh_base_decodes": 287,
+    "independent_basd_queries": 200,
+    "matching_initial_state_and_base_output": 100,
+    "native_trees_passed": 200,
+    "paired_cases_passed": 100
+  },
+  "evaluation_cohort_frozen_before_scores": true,
+  "evaluation_overlap_with_known_prior_rows": 0,
+  "excluded_known_prior_rows": 80,
+  "gold_used_for_sampling_or_selection": false,
+  "historical_first_rows_excluded": 50,
+  "metadata_conditions": 49,
+  "metadata_membership_edges": 888,
+  "policy_candidate_space_from_basd_schema": true,
+  "policy_inputs": [
+    "public_observation",
+    "fixed_public_metadata",
+    "pinned_seed"
+  ],
+  "policy_private_fields_rejected": [
+    "PATHOLOGY",
+    "hidden_evidence",
+    "differential",
+    "feedback"
+  ],
+  "prior_fixed_q_matches": 90,
+  "regression": {
+    "case_local_public_view_cache_hits": 37,
+    "fresh_base_decodes": 83,
+    "independent_basd_queries": 60,
+    "matching_initial_state_and_base_output": 30,
+    "native_trees_passed": 60,
+    "paired_cases_passed": 30
+  },
+  "scores_or_feedback_used_for_sampling": false,
+  "validate_fit_or_multiple_strategy_attempts": false
+}
