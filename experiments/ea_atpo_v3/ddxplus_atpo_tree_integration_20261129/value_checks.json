@@ -1,0 +1,16 @@
+{
+  "ask_intermediate_state_checks": 30,
+  "case_state_and_feedback_matches": 30,
+  "cases": 30,
+  "max_absolute_utility_delta": 0.0,
+  "native_backup_equation_checks": 30,
+  "native_terminal_and_visit_checks": 30,
+  "prediction_mismatches": {
+    "answer": 0,
+    "ask": 0
+  },
+  "three_distinct_root_actions": 30,
+  "tolerance": 1e-09,
+  "value_matches": 90,
+  "values_compared": 90
+}

@@ -1,0 +1,28 @@
+{
+  "ask_corrections": 1,
+  "ask_corrections_strictly_dominated_by_defer": 0,
+  "best_action_counts": {
+    "ANSWER": 7,
+    "ASK": 1,
+    "DEFER": 22
+  },
+  "mean_q": {
+    "ANSWER": 0.23333333333333334,
+    "ASK": 0.15000000000000008,
+    "DEFER": 0.8000000000000004
+  },
+  "q_histograms": {
+    "ANSWER": {
+      "0.00": 23,
+      "1.00": 7
+    },
+    "ASK": {
+      "-0.05": 24,
+      "0.95": 6
+    },
+    "DEFER": {
+      "0.80": 30
+    }
+  },
+  "tie_patterns": {}
+}

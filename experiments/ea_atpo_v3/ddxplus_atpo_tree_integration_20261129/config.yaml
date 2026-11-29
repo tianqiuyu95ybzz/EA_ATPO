@@ -1,0 +1,12 @@
+{
+  "atpo_revision": "25af83688c06917f94245a4db06be7d0924c090c",
+  "pilot_revision": "32071569475423aaa90eed58919bd54278fdabe5",
+  "gamma": 1.0,
+  "trajectories": 3,
+  "root_candidates": 3,
+  "max_assistant_turns": 2,
+  "answer_cost": 0.0,
+  "ask_cost": 0.05,
+  "defer_cost": 0.20,
+  "value_tolerance": 1e-9
+}
