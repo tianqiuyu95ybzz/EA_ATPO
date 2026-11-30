@@ -1,0 +1,23 @@
+{
+  "status": "gpu_tests_blocked_by_existing_workloads",
+  "atpo_revision": "25af83688c06917f94245a4db06be7d0924c090c",
+  "base_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "official_sft_rows": 4157,
+  "train_parquet_sha256": "4d0a1398f8d5325c5beed4477c84786429a361a8e042b29857065096e93558ea",
+  "fsdp_strategy": "fsdp",
+  "cpu_offload": false,
+  "world_size": 2,
+  "sequence_parallel_size": 1,
+  "microbatch_per_gpu": 1,
+  "gpu_probes": [
+    {"id": "A", "global_batch_size": 4, "microbatches_per_rank": 2, "optimizer_steps": 1},
+    {"id": "B", "global_batch_size": 16, "microbatches_per_rank": 8, "optimizer_steps": 1},
+    {"id": "C", "global_batch_size": 128, "microbatches_per_rank": 64, "optimizer_steps": 1}
+  ],
+  "formal_candidate": {
+    "global_batch_size": 128, "epochs": 2, "max_length": 2048, "optimizer": "AdamW",
+    "lr": 0.00001, "lr_scheduler": "cosine", "warmup_ratio": 0.1,
+    "checkpoint_save_every_steps": 8, "checkpoint_contents": ["model", "optimizer", "extra"],
+    "starting_weights": "original_base", "launcher_config": "sft_resume_config.yaml"
+  }
+}

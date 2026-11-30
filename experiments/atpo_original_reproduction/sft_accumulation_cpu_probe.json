@@ -1,0 +1,50 @@
+{
+  "cases": [
+    {
+      "adamw_steps": 1,
+      "backwards": 2,
+      "clip_after_all_backwards": true,
+      "combined_mean_gradient_norm": 2.0,
+      "combined_mean_loss": 1.25,
+      "forwards": 2,
+      "logged_loss": 1.25,
+      "microbatches": 2,
+      "native_raw_gradient_norm": 4.0,
+      "norm_ratio": 2.0,
+      "scheduler_steps": 1,
+      "toy_parameter_changed": true
+    },
+    {
+      "adamw_steps": 1,
+      "backwards": 8,
+      "clip_after_all_backwards": true,
+      "combined_mean_gradient_norm": 8.0,
+      "combined_mean_loss": 21.25,
+      "forwards": 8,
+      "logged_loss": 21.25,
+      "microbatches": 8,
+      "native_raw_gradient_norm": 64.0,
+      "norm_ratio": 8.0,
+      "scheduler_steps": 1,
+      "toy_parameter_changed": true
+    },
+    {
+      "adamw_steps": 1,
+      "backwards": 64,
+      "clip_after_all_backwards": true,
+      "combined_mean_gradient_norm": 64.0,
+      "combined_mean_loss": 1365.25,
+      "forwards": 64,
+      "logged_loss": 1365.25,
+      "microbatches": 64,
+      "native_raw_gradient_norm": 4096.0,
+      "norm_ratio": 64.0,
+      "scheduler_steps": 1,
+      "toy_parameter_changed": true
+    }
+  ],
+  "gpu_fsdp_executed": false,
+  "real_qwen3_batch_128_update": false,
+  "scope": "native_step_CPU_toy_loss_only",
+  "upstream_blob": "9e65fe6be6a107512d9f05d17c5b820b5291678b"
+}

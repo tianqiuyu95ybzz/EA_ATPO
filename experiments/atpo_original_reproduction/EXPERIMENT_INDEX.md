@@ -14,3 +14,5 @@
 | [正式 SFT 状态](SFT_TRAINING_REPORT.md) | 全局 batch 128 与梯度累积准入 |
 | [双卡 RL 可行性](RL_2GPU_FEASIBILITY.md) | 原生配置预览与资源条件 |
 | [环境和 checkpoint 清单](SFT_ENVIRONMENT_CHECKPOINTS.md) | 版本及受控保存位置 |
+| [多 microbatch 梯度审计](SFT_ACCUMULATION_AUDIT.md) | 原 Trainer CPU 对照及 GPU 阻塞 |
+| [正式训练准入](SFT_ACCUMULATION_ADMISSION.md) | 当前 GPU、存储与 RL 后续阶段 |

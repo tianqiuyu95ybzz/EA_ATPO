@@ -27,6 +27,7 @@ stages; they are not package releases or claims of clinical validation.
 | V3 DDXPlus single-ASK branches | [Six-candidate exploration](experiments/ea_atpo_v3/ddxplus_ask_branch_exploration_20261130/REPORT.md) | 30 native ATPO trees. Top-1 corrected 0 cases and offline Best-of-6 corrected 4. | One ASK per branch, fixed costs, no training. |
 | Original ATPO reproduction | [Original reproduction phase index](experiments/atpo_original_reproduction/EXPERIMENT_INDEX.md) | Official assets pinned, one Qwen3-8B SFT optimizer update verified, RL training data converted. | Original reproduction isolated from V3. Formal SFT, RL and ASK evaluation pending. |
 | Original ATPO SFT resume | [Full-state resume](experiments/atpo_original_reproduction/SFT_RESUME_VALIDATION.md) | Reinitialized two-rank Trainer restored step 1 and continued to step 2. | Formal SFT and RL pending. |
+| Original ATPO SFT accumulation | [Native accumulation audit](experiments/atpo_original_reproduction/SFT_ACCUMULATION_AUDIT.md) | CPU source probe confirmed microbatch loss logging and raw gradient sum. Shared GPU workloads blocked A/B/C. | No formal SFT or RL. |
 
 ## Result terminology
 
