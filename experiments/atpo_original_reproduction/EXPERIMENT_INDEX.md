@@ -16,3 +16,4 @@
 | [环境和 checkpoint 清单](SFT_ENVIRONMENT_CHECKPOINTS.md) | 版本及受控保存位置 |
 | [多 microbatch 梯度审计](SFT_ACCUMULATION_AUDIT.md) | 原 Trainer CPU 对照及 GPU 阻塞 |
 | [正式训练准入](SFT_ACCUMULATION_ADMISSION.md) | 当前 GPU、存储与 RL 后续阶段 |
+| [原版梯度口径与本轮资源核查](SFT_NATIVE_SCALING_AND_ADMISSION.md) | 固定原生梯度口径，双卡及 SSD 暂不满足正式 SFT 条件 |

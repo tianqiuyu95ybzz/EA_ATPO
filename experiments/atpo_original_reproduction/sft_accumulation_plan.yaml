@@ -9,6 +9,16 @@
   "world_size": 2,
   "sequence_parallel_size": 1,
   "microbatch_per_gpu": 1,
+  "gradient_semantics": {
+    "policy": "pinned_upstream_unmodified",
+    "trainer_git_blob": "9e65fe6be6a107512d9f05d17c5b820b5291678b",
+    "backward": "native_microbatch_loss_without_accumulation_divisor",
+    "logged_loss": "arithmetic_mean_of_microbatch_losses",
+    "clip": "once_after_all_microbatch_backwards",
+    "optimizer": "one_adamw_step_if_gradient_is_finite",
+    "scheduler": "native_once_per_training_step",
+    "extra_gradient_scaling": false
+  },
   "gpu_probes": [
     {"id": "A", "global_batch_size": 4, "microbatches_per_rank": 2, "optimizer_steps": 1},
     {"id": "B", "global_batch_size": 16, "microbatches_per_rank": 8, "optimizer_steps": 1},
