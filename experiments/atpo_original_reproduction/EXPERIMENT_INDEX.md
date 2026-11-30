@@ -17,4 +17,4 @@
 | [多 microbatch 梯度审计](SFT_ACCUMULATION_AUDIT.md) | 原 Trainer CPU 对照及 GPU 阻塞 |
 | [正式训练准入](SFT_ACCUMULATION_ADMISSION.md) | 当前 GPU、存储与 RL 后续阶段 |
 | [原版梯度口径与本轮资源核查](SFT_NATIVE_SCALING_AND_ADMISSION.md) | 固定原生梯度口径，双卡及 SSD 暂不满足正式 SFT 条件 |
-| [双卡累积验收](SFT_DUAL_GPU_ACCEPTANCE.md) | 2、8、64 microbatch 实测通过，正式 SFT 启动 |
+| [双卡累积验收](SFT_DUAL_GPU_ACCEPTANCE.md) | 双卡验收、正式 2 Epoch 训练、完整断点、HF 导出和格式检查均完成 |

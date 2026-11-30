@@ -14,4 +14,27 @@
 
 正式训练使用官方 4,157 条 SFT 数据、全局 Batch 128、序列长度 2,048、原始 Base、FSDP1 和 2 Epoch。原生 DataLoader 的 `drop_last` 每轮预计产生 32 个优化步。每 8 步保存模型、AdamW、scheduler/RNG 和数据加载器的完整断点，原生轮换保留两份。
 
-已通过三档验收，2026-12-01 02:37（UTC+08）启动正式双卡训练。因 `/data0/tianqiuyu` 不可写，将旧工程 step 2 的 13 个文件逐项做 SHA-256 校验并归档至项目 HDD，并保留原续训入口和 tracker。正式训练从空的新目录开始，在受控根 SSD 保持可用容量。首个正式断点及训练完成状态以实际训练日志为准。[启动脚本](launch_formal_sft.sh)
+正式 SFT 于 2026-12-01 02:37（UTC+08）从原始 Qwen3-8B 启动。第 64 步完整续训指针于 05:12:57 更新，训练退出码为 0。共完成两轮和 64 个优化器步。第一步按原版 warmup 使用 LR 0，第 2 步开始使用非零 LR。第一步训练 loss 为 2.188643，第 32 步为 1.008395，第 64 步为 0.938642。第 64 步裁剪前梯度范数为 103，两个工程验证样本的最终 loss 为 1.031542。原 Trainer 记录的训练步耗时合计 8,402.42 秒。两秩正式训练最大分配显存为 42,547 MiB，最大保留显存为 49,150 MiB。[64 步非敏感指标](formal_training_metrics.csv) · [正式启动脚本](launch_formal_sft.sh)
+
+## 断点和 HF 导出
+
+`/data0/tianqiuyu` 当时不可写。旧工程 step 2 的 13 个文件逐项完成 SHA-256 校验并归档至项目 HDD，保留了原续训入口和 tracker。根 SSD 开跑前可用 138 GiB。本次写完 8 个周期断点，每次用时约 110–121 秒。原生轮换最终保留 `global_step_56` 和 `global_step_64`。第 64 步模型、AdamW、extra 和 DataLoader 文件共 49,144,983,177 字节，逐文件核对了 ZIP 目录及必要的配置。两秩的 extra 状态均可读取，scheduler 的 last_epoch 为 64，CPU、CUDA、Python 和 NumPy RNG 字段齐全。
+
+服务端总项目目录为 `/data1/tianqiuyu/atpo-original-reproduction-20261130`。
+
+| 产物 | amax 路径 |
+| --- | --- |
+| 最终完整训练状态 | `/var/tmp/atpo-sft-formal.mzVNyyN7/global_step_64` |
+| Hugging Face 模型 | 项目目录下 `private/atpo-sft-formal-hf-20261201` |
+| 完整训练和导出日志 | 项目目录下 `sft-gpu-admission-followup-20261130/log` |
+| 实际解析后的配置 | 项目目录下 `sft-gpu-admission-followup-20261130/data/resolved_formal.yaml` |
+
+使用原版 VeRL FSDP merger 在 CPU 上合并两份模型分片。导出的 `model.safetensors` 为 16,381,517,208 字节，SHA-256 为 `f04c0d0cde43865cafcd9cf490b63dd833832ab5ac38ff1ebbbcba39987dcdb3`。对比 Base 和最终 HF 文件中三个固定的 16×64 权重切片，3,072 个抽查元素中有 336 个发生变化。随后在 GPU 0 以 BF16 和 Eval 模式重新加载 HF 权重。用 6 条固定的官方 SFT 训练格式前缀做贪心解码，6 条均符合动作格式，其中 `Question:` 2 条，`Final Answer:` 4 条，动作类别与训练记录一致 5/6。该检查覆盖导出、加载和输出格式。完整输入与生成留在 amax 受控目录。[格式检查代码](verify_formal_sft_hf.py)
+
+导出命令在官方检出的 `codes/` 目录运行。下面两个路径分别指向最终工程断点和独立 HF 输出。
+
+```bash
+CUDA_VISIBLE_DEVICES='' "$PY" -c \
+  'import runpy,transformers; transformers.AutoModelForVision2Seq=transformers.AutoModelForImageTextToText; runpy.run_module("verl.model_merger",run_name="__main__")' \
+  merge --backend fsdp --local_dir "$FINAL_CHECKPOINT" --target_dir "$HF_MODEL"
+```
