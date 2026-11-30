@@ -1,5 +1,5 @@
 {
-  "status": "gpu_tests_blocked_by_existing_workloads",
+  "status": "gpu_accumulation_validated",
   "atpo_revision": "25af83688c06917f94245a4db06be7d0924c090c",
   "base_revision": "b968826d9c46dd6066d109eabc6255188de91218",
   "official_sft_rows": 4157,
@@ -27,7 +27,7 @@
   "formal_candidate": {
     "global_batch_size": 128, "epochs": 2, "max_length": 2048, "optimizer": "AdamW",
     "lr": 0.00001, "lr_scheduler": "cosine", "warmup_ratio": 0.1,
-    "checkpoint_save_every_steps": 8, "checkpoint_contents": ["model", "optimizer", "extra"],
+    "checkpoint_save_every_steps": 8, "max_ckpt_to_keep": 2, "checkpoint_contents": ["model", "optimizer", "extra"],
     "starting_weights": "original_base", "launcher_config": "sft_resume_config.yaml"
   }
 }

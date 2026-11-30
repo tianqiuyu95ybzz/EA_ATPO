@@ -21,6 +21,10 @@ class PauseAfterCheckpoint(Exception):
     pass
 
 
+class AccumulationProbeComplete(Exception):
+    pass
+
+
 def prepare(a):
     import pandas as pd
     tokenizer = AutoTokenizer.from_pretrained(a.model, local_files_only=True)
@@ -72,7 +76,12 @@ def run(a, config):
     rank = int(os.environ["LOCAL_RANK"])
     phase = a.phase
     formal = phase == "formal"
-    settings = config["formal" if formal else "smoke"]
+    probe = phase == "probe"
+    production_memory = formal or probe
+    settings = dict(config["formal" if production_memory else "smoke"])
+    if probe:
+        settings.update(global_batch_size=2 * a.microbatches, microbatch_per_gpu=1,
+                        epochs=1, warmup_ratio=0.0, steps=1, save_freq=-1)
     cap = settings.get("max_gpu_allocator_gib", config["max_gpu_allocator_gib"])
     min_free = cap + 12
     torch.cuda.set_device(rank)
@@ -137,7 +146,60 @@ def run(a, config):
                     lr=self.optimizer.param_groups[0]["lr"], optimizer=snapshot, rng_match=True)
         return result
 
+    def probe_step(self, data):
+        original_backward = self._compute_loss_and_backward
+        allocations = []
+        optimizer_steps = 0
+        samples = []
+
+        def observe_backward(*args, **kwargs):
+            loss = original_backward(*args, **kwargs)
+            allocations.append(torch.cuda.memory_allocated(rank) // 2**20)
+            return loss
+
+        def before_update(optimizer, args, kwargs):
+            for group in optimizer.param_groups:
+                for param in group["params"]:
+                    if param.grad is None or not param.numel():
+                        continue
+                    with torch.no_grad():
+                        sample = param.detach().flatten()[::max(1, param.numel() // 1024)]
+                        samples.append((sample, sample.clone()))
+
+        def after_update(optimizer, args, kwargs):
+            nonlocal optimizer_steps
+            optimizer_steps += 1
+
+        pre = self.optimizer.register_step_pre_hook(before_update)
+        post = self.optimizer.register_step_post_hook(after_update)
+        self._compute_loss_and_backward = observe_backward
+        try:
+            before = self.lr_scheduler.last_epoch
+            lr = self.optimizer.param_groups[0]["lr"]
+            torch.cuda.reset_peak_memory_stats(rank)
+            result = original_step(self, data)
+        finally:
+            pre.remove()
+            post.remove()
+            self._compute_loss_and_backward = original_backward
+
+        changed = sum(torch.count_nonzero(current != old).item() for current, old in samples)
+        state = optimizer_snapshot(self.optimizer)
+        if (len(allocations) != a.microbatches or optimizer_steps != 1
+                or self.lr_scheduler.last_epoch != before + 1 or lr <= 0
+                or not math.isfinite(result["train/loss"]) or not changed or state["steps"] != [1]):
+            raise RuntimeError("microbatch accumulation did not pass")
+        receipt("accumulation_probe_pass", microbatches_per_rank=len(allocations),
+                global_batch_size=settings["global_batch_size"], loss=result["train/loss"],
+                optimizer_steps=optimizer_steps, optimizer=state, sampled_values_changed=changed,
+                scheduler_epoch=self.lr_scheduler.last_epoch, lr_used=lr,
+                gpu_allocated_after_backward_mib=allocations, **memory_snapshot(rank))
+        torch.distributed.barrier()
+        raise AccumulationProbeComplete
+
     def step(self, data):
+        if probe:
+            return probe_step(self, data)
         if not formal:
             position = int(phase == "resume")
             index = list(self.train_sampler)[position]
@@ -174,7 +236,7 @@ def run(a, config):
     torch.save = observed_save
 
     cfg = OmegaConf.load(a.upstream / "codes/verl/trainer/config/sft_trainer.yaml")
-    cfg.data.train_files = str(a.train if formal else a.data / "resume_train.parquet")
+    cfg.data.train_files = str(a.train if production_memory else a.data / "resume_train.parquet")
     cfg.data.val_files = str(a.data / "resume_val.parquet")
     cfg.data.prompt_key = "prompt"
     cfg.data.response_key = "response"
@@ -186,16 +248,18 @@ def run(a, config):
     cfg.model.strategy = "fsdp"
     # FSDP1 CPU offload is safe for this one-microbatch smoke only.
     # The native VeRL loop does not yield a no_sync boundary for accumulation.
-    cfg.model.fsdp_config.cpu_offload = not formal
-    cfg.model.fsdp_config.offload_params = not formal
+    cfg.model.fsdp_config.cpu_offload = not production_memory
+    cfg.model.fsdp_config.offload_params = not production_memory
     cfg.optim.warmup_steps_ratio = settings["warmup_ratio"]
     cfg.trainer.default_local_dir = str(a.checkpoint)
     cfg.trainer.project_name = "atpo-original-reproduction"
-    cfg.trainer.experiment_name = "official-sft" if formal else "resume-smoke"
+    cfg.trainer.experiment_name = {"formal": "official-sft", "probe": "accumulation-probe"}.get(phase, "resume-smoke")
     cfg.trainer.total_epochs = settings["epochs"]
     cfg.trainer.total_training_steps = None if formal else settings["steps"]
     cfg.trainer.logger = ["console"]
     cfg.trainer.save_freq = settings["save_freq"]
+    if formal:
+        cfg.trainer.max_ckpt_to_keep = settings["max_ckpt_to_keep"]
     cfg.trainer.test_freq = -1
     cfg.trainer.n_gpus_per_node = 2
     cfg.trainer.resume_mode = "auto" if formal else ("resume_path" if phase == "resume" else "disable")
@@ -209,14 +273,17 @@ def run(a, config):
     except PauseAfterCheckpoint:
         torch.distributed.destroy_process_group()
         receipt("intentional_pause", step=1)
+    except AccumulationProbeComplete:
+        torch.distributed.destroy_process_group()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=["prepare", "save", "resume", "formal"])
+    parser.add_argument("phase", choices=["prepare", "save", "resume", "probe", "formal"])
     for option in ("upstream", "model", "data", "checkpoint", "config"):
         parser.add_argument("--"+option, required=True, type=lambda value: Path(value).resolve())
     parser.add_argument("--train", type=Path)
+    parser.add_argument("--microbatches", type=int, choices=[2, 8, 64])
     args = parser.parse_args()
     os.umask(0o077)
     config = json.loads(args.config.read_text())
@@ -227,6 +294,8 @@ if __name__ == "__main__":
     if args.phase == "prepare":
         prepare(args)
     else:
-        if args.phase == "formal" and args.train is None:
-            parser.error("formal mode requires the full official training parquet")
+        if args.phase in {"probe", "formal"} and args.train is None:
+            parser.error("probe and formal modes require the official training parquet")
+        if args.phase == "probe" and args.microbatches is None:
+            parser.error("probe mode requires --microbatches")
         run(args, config)

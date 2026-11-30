@@ -2,7 +2,7 @@
   "atpo_commit": "25af83688c06917f94245a4db06be7d0924c090c",
   "checkpoint_contents": ["model", "optimizer", "extra"],
   "smoke": {"global_batch_size": 2, "microbatch_per_gpu": 1, "epochs": 1, "max_length": 1024, "steps": 2, "warmup_ratio": 0.0, "save_freq": 1},
-  "formal": {"global_batch_size": 128, "microbatch_per_gpu": 1, "epochs": 2, "max_length": 2048, "warmup_ratio": 0.1, "save_freq": 8, "max_gpu_allocator_gib": 48},
+  "formal": {"global_batch_size": 128, "microbatch_per_gpu": 1, "epochs": 2, "max_length": 2048, "warmup_ratio": 0.1, "save_freq": 8, "max_gpu_allocator_gib": 48, "max_ckpt_to_keep": 2},
   "base_snapshot": "b968826d9c46dd6066d109eabc6255188de91218",
   "max_gpu_allocator_gib": 28
 }
