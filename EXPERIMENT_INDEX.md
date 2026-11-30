@@ -26,6 +26,7 @@ stages; they are not package releases or claims of clinical validation.
 | V3 DDXPlus information budgets | [Fixed-prefix 60-case comparison](experiments/ea_atpo_v3/ddxplus_information_budget_20261129/REPORT.md) | Direct ANSWER 12/60, best ASK checkpoint 9/60, full evidence 19/60. No uniquely optimal ASK after cost. | 480 official queries and 600 frozen Base decodes. No training or adaptive search. |
 | V3 DDXPlus single-ASK branches | [Six-candidate exploration](experiments/ea_atpo_v3/ddxplus_ask_branch_exploration_20261130/REPORT.md) | 30 native ATPO trees. Top-1 corrected 0 cases and offline Best-of-6 corrected 4. | One ASK per branch, fixed costs, no training. |
 | Original ATPO reproduction | [Original reproduction phase index](experiments/atpo_original_reproduction/EXPERIMENT_INDEX.md) | Official assets pinned, one Qwen3-8B SFT optimizer update verified, RL training data converted. | Original reproduction isolated from V3. Formal SFT, RL and ASK evaluation pending. |
+| Original ATPO SFT resume | [Full-state resume](experiments/atpo_original_reproduction/SFT_RESUME_VALIDATION.md) | Reinitialized two-rank Trainer restored step 1 and continued to step 2. | Formal SFT and RL pending. |
 
 ## Result terminology
 
