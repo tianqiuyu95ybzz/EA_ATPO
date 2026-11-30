@@ -33,3 +33,20 @@ CUDA_VISIBLE_DEVICES=0,1 "$PY" -m torch.distributed.run --standalone --nproc_per
 CUDA_VISIBLE_DEVICES='' "$PY" -m torch.distributed.run --standalone --nproc_per_node=2 \
   "$LAUNCHER/verify_sft_shards.py" "$CHECKPOINT/global_step_1" "$MODEL"
 ```
+
+## 模型权重恢复
+
+从两份已完成的模型分片重新建立官方 merger 所需的输入目录。只复制原 Base 的模型和 tokenizer 配置，训练权重取自 Smoke 分片。使用官方 `verl.model_merger` 获得受控 `private/sft-smoke-hf`（`model.safetensors` 为 16,381,517,208 字节）。Transformers 5 的视觉 AutoModel 类名变化通过进程内兼容别名处理，Qwen3 的因果语言模型分支保持原样。GPU 试读加载完 399 个权重后，前向验证在共享负载下超时。CPU 上重新完整载入并取得有限的前向 logits，形状为 `(1, 3, 151936)`，另一次 CPU 贪心解码生成了 4 个新 token。此导出只用于模型推理验证，不含可续训状态。
+
+```bash
+# MERGE_INPUT and MERGED_MODEL are fresh controlled paths outside the checkout.
+mkdir -m 700 "$MERGE_INPUT" "$MERGE_INPUT/huggingface"
+ln -s "$CHECKPOINT/global_step_1/"model_world_size_2_rank_{0,1}.pt "$MERGE_INPUT/"
+cp "$MODEL"/{config.json,tokenizer.json,tokenizer_config.json,generation_config.json} \
+  "$MERGE_INPUT/huggingface/"
+printf '%s\n' '{"FSDP_version":1,"world_size":2}' > "$MERGE_INPUT/fsdp_config.json"
+cd "$UPSTREAM/codes"
+CUDA_VISIBLE_DEVICES='' "$PY" -c \
+  'import runpy,transformers; transformers.AutoModelForVision2Seq=transformers.AutoModelForImageTextToText; runpy.run_module("verl.model_merger",run_name="__main__")' \
+  merge --backend fsdp --local_dir "$MERGE_INPUT" --target_dir "$MERGED_MODEL"
+```
