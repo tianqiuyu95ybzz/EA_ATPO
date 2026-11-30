@@ -1,0 +1,14 @@
+{
+  "base_commit": "0f40adf6015a6f8a265706d6f0d91abd4672987e",
+  "sample_seed": 2026113001,
+  "train_cases": 30,
+  "candidate_pool": 512,
+  "same_initial_jaccard_cutoff": 0.90,
+  "max_ask_candidates": 6,
+  "gamma": 1.0,
+  "answer_cost": 0.0,
+  "ask_cost": 0.05,
+  "defer_cost": 0.20,
+  "value_tolerance": 1e-9,
+  "hindsight_condition": "HINDSIGHT_BEST_OF_K_UPPER_BOUND"
+}

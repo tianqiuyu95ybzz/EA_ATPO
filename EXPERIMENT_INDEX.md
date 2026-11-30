@@ -24,6 +24,7 @@ stages; they are not package releases or claims of clinical validation.
 | V3 DDXPlus public-state ASK | [One-step policy validation](experiments/ea_atpo_v3/ddxplus_public_state_ask_20261129/REPORT.md) | 30-case engineering gate passed. Independent 100 cases: ANSWER 14, Fixed-ASK 9, new ASK 10 correct. Neither ASK corrected a wrong direct answer. | Native one-step ATPO pairing. No training or multi-round search. |
 | V3 DDXPlus Base information diagnosis | [Diagnosis report](experiments/ea_atpo_v3/base_information_diagnosis_20261129/REPORT.md) | Stored Validate parsing and prompts match. Train 30: initial 2, one ASK 1, full recorded evidence 13 correct. | Paired frozen Base diagnostic only. |
 | V3 DDXPlus information budgets | [Fixed-prefix 60-case comparison](experiments/ea_atpo_v3/ddxplus_information_budget_20261129/REPORT.md) | Direct ANSWER 12/60, best ASK checkpoint 9/60, full evidence 19/60. No uniquely optimal ASK after cost. | 480 official queries and 600 frozen Base decodes. No training or adaptive search. |
+| V3 DDXPlus single-ASK branches | [Six-candidate exploration](experiments/ea_atpo_v3/ddxplus_ask_branch_exploration_20261130/REPORT.md) | 30 native ATPO trees. Top-1 corrected 0 cases and offline Best-of-6 corrected 4. | One ASK per branch, fixed costs, no training. |
 
 ## Result terminology
 

@@ -1,0 +1,26 @@
+{
+  "ask_branch_q_checks": 180,
+  "cached_model_outputs_used": 0,
+  "candidate_plan_frozen_before_first_ask": 30,
+  "cases": 30,
+  "historical_validate_rows_compared": 180,
+  "independent_same_initial_resets_and_single_ask_steps": 180,
+  "model_decodes": 210,
+  "model_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "native_atpo_revision": "25af83688c06917f94245a4db06be7d0924c090c",
+  "native_trees_completed": 30,
+  "prior_train_rows_excluded": 90,
+  "root_backup_mean_checks": 30,
+  "runtime": {
+    "accelerate": "1.13.0",
+    "cuda": "13.0",
+    "free_before_mib": 79519,
+    "model_files_verified": 10,
+    "peak_allocated_mib": 15732,
+    "torch": "2.11.0+cu130",
+    "transformers": "5.6.0"
+  },
+  "sample_rejections": {},
+  "selection_used_gold_or_hidden_feedback": false,
+  "top_1_matches_original_selector": 30
+}
