@@ -1,0 +1,16 @@
+--- a/codes/recipe/atpo/mt_trainer.py
++++ b/codes/recipe/atpo/mt_trainer.py
+@@ -1225,4 +1225,13 @@
+                     if "response_mask" not in batch.batch.keys():
+                         batch.batch["response_mask"] = compute_response_mask(batch)
++                    # Capture only in a dedicated parity run, before any optimizer step.
++                    reference_fixture = os.environ.get("ATPO_REFERENCE_FIXTURE")
++                    if reference_fixture:
++                        keys = ("input_ids", "attention_mask", "responses", "response_mask", "position_ids")
++                        fixture = {key: batch.batch[key].detach().cpu().clone() for key in keys}
++                        fd = os.open(reference_fixture, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
++                        with os.fdopen(fd, "wb") as destination:
++                            torch.save(fixture, destination)
++                        return
+                     # Balance the number of valid tokens across DP ranks.
+                     # NOTE: This usually changes the order of data in the `batch`,

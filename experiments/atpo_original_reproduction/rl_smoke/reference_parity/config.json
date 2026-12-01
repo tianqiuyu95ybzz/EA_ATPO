@@ -1,0 +1,9 @@
+{
+  "temperature": 1.0,
+  "forward_dtype": "bfloat16",
+  "thresholds_nats": {
+    "mean_absolute": 0.05,
+    "p99_absolute": 0.20,
+    "max_absolute": 0.35
+  }
+}
