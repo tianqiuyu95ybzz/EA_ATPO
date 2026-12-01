@@ -1,0 +1,240 @@
+--- a/codes/recipe/atpo/agent_loop.py
++++ b/codes/recipe/atpo/agent_loop.py
+@@ -348,7 +348,15 @@
+                 self.queue.task_done()
+ 
+             if batch_data:
+-                results = await self._batch_predict(batch_data)
++                print(f"ATPO_CRITIC_BATCH start n={len(batch_data)}", flush=True)
++                try:
++                    results = await self._batch_predict(batch_data)
++                except Exception as error:
++                    for future in batch_futures:
++                        if not future.done():
++                            future.set_exception(error)
++                    raise
++                print(f"ATPO_CRITIC_BATCH done n={len(results)}", flush=True)
+                 for future, result in zip(batch_futures, results):
+                     future.set_result(result)
+ 
+@@ -484,6 +492,7 @@
+             responses:     |<- LLM generation ->|<- tool_calls ->|<- LLM generation ->|<- padding ->|
+             response_mask: | 1, 1, 1, ..., 1, 1 | 0, 0, .., 0, 0 | 1, 1, 1, ..., 1, 1 | 0, 0, ..., 0|
+         """
++        print("ATPO_AGENT_LOOP dispatch", flush=True)
+         if self.critic_worker is not None:
+             await self.critic_worker.wake_up()  
+         config = self.config.actor_rollout_ref.rollout
+--- a/codes/recipe/atpo/chat_model.py
++++ b/codes/recipe/atpo/chat_model.py
+@@ -165,7 +165,7 @@
+                     None,
+                     lambda: self.tokenizer.apply_chat_template(
+                         convert_to_openai_messages(messages),
+-                        add_generation_prompt=True,
++                        add_generation_prompt=True, return_dict=False,
+                         tokenize=True,
+                     ),
+                 )
+@@ -186,7 +186,7 @@
+         human_response_ids = await loop.run_in_executor(
+             None,
+             lambda messages=human_responses: self.tokenizer.encode('\n') + self.tokenizer.apply_chat_template(
+-                messages, add_generation_prompt=True, tokenize=True
++                messages, add_generation_prompt=True, return_dict=False, tokenize=True
+             ),
+         )
+ 
+--- a/codes/verl/utils/model.py
++++ b/codes/verl/utils/model.py
+@@ -621,14 +621,15 @@
+ 
+ 
+ def load_valuehead_model(local_path, torch_dtype, model_config, trust_remote_code):
+-    from transformers import AutoModelForCausalLM, AutoModelForTokenClassification, AutoModelForVision2Seq
++    from transformers import AutoModelForCausalLM, AutoModelForTokenClassification
++    from transformers import AutoModelForImageTextToText as AutoModelForVision2Seq
+ 
+     try:
+         model = AutoModelForTokenClassification.from_pretrained(
+             pretrained_model_name_or_path=local_path,
+             torch_dtype=torch_dtype,
+             config=model_config,
+-            attn_implementation="flash_attention_2",
++            attn_implementation=model_config._attn_implementation,
+             trust_remote_code=trust_remote_code,
+         )
+         return model
+@@ -650,7 +651,7 @@
+         pretrained_model_name_or_path=local_path,
+         torch_dtype=torch_dtype,
+         config=model_config,
+-        attn_implementation="flash_attention_2",
++        attn_implementation=model_config._attn_implementation,
+         trust_remote_code=trust_remote_code,
+     )
+     model = AutoModelForCausalLMWithValueHead.from_pretrained(ori_model)
+@@ -662,7 +663,7 @@
+     from transformers import (
+         AutoModel,
+         AutoModelForCausalLM,
+-        AutoModelForVision2Seq,
++        AutoModelForImageTextToText as AutoModelForVision2Seq,
+     )
+ 
+     has_remote_code = hasattr(hf_config, "auto_map") and any(
+--- a/codes/verl/workers/fsdp_workers.py
++++ b/codes/verl/workers/fsdp_workers.py
+@@ -257,7 +257,7 @@
+     ):
+         from torch import optim
+         from torch.distributed.fsdp import CPUOffload, MixedPrecision
+-        from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, AutoModelForVision2Seq
++        from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, AutoModelForImageTextToText
+ 
+         from verl.utils.model import get_generation_config, print_model_size, update_model_config
+         from verl.utils.torch_dtypes import PrecisionType
+@@ -286,7 +286,7 @@
+ 
+         # override model kwargs
+         actor_model_config = AutoConfig.from_pretrained(
+-            local_path, trust_remote_code=trust_remote_code, attn_implementation="flash_attention_2"
++            local_path, trust_remote_code=trust_remote_code, attn_implementation="sdpa"
+         )
+         # TODO: VL models use VisionAttention, which directly uses flash_attention in transformers>=4.53
+         # which will be patched by _ulysses_flash_attention_forward, but errorly misses position_ids
+@@ -325,15 +325,15 @@
+                     k for k, v in actor_model_config.auto_map.items() if actor_model_config.architectures[0] in v
+                 )
+                 match auto_class:
+-                    case "AutoModelForVision2Seq":
+-                        actor_module_class = AutoModelForVision2Seq
++                    case "AutoModelForImageTextToText":
++                        actor_module_class = AutoModelForImageTextToText
+                     case "AutoModelForCausalLM":
+                         actor_module_class = AutoModelForCausalLM
+                     case _:
+                         actor_module_class = AutoModel
+             else:
+-                if type(actor_model_config) in AutoModelForVision2Seq._model_mapping.keys():
+-                    actor_module_class = AutoModelForVision2Seq
++                if type(actor_model_config) in AutoModelForImageTextToText._model_mapping.keys():
++                    actor_module_class = AutoModelForImageTextToText
+                 elif type(actor_model_config) in AutoModelForCausalLM._model_mapping.keys():
+                     actor_module_class = AutoModelForCausalLM
+                 else:
+@@ -1074,7 +1074,7 @@
+ 
+         critic_model_config = AutoConfig.from_pretrained(
+             local_path,
+-            attn_implementation="flash_attention_2",
++            attn_implementation="sdpa",
+             trust_remote_code=config.model.get("trust_remote_code", False),
+         )
+         # TODO: VL models use VisionAttention, which directly uses flash_attention in transformers>=4.53
+--- a/codes/verl/workers/rollout/sglang_rollout/http_server_engine.py
++++ b/codes/verl/workers/rollout/sglang_rollout/http_server_engine.py
+@@ -56,7 +56,7 @@
+ import requests
+ from sglang.srt.entrypoints.EngineBase import EngineBase
+ from sglang.srt.entrypoints.http_server import launch_server
+-from sglang.srt.managers.tokenizer_manager import (
++from sglang.srt.managers.io_struct import (
+     UpdateWeightsFromTensorReqInput,
+ )
+ from sglang.srt.server_args import ServerArgs
+--- a/codes/verl/workers/rollout/sglang_rollout/sglang_rollout.py
++++ b/codes/verl/workers/rollout/sglang_rollout/sglang_rollout.py
+@@ -29,7 +29,7 @@
+ import sglang.srt.entrypoints.engine
+ import torch
+ import torch.distributed as dist
+-from sglang.srt.managers.tokenizer_manager import (
++from sglang.srt.managers.io_struct import (
+     ReleaseMemoryOccupationReqInput,
+     ResumeMemoryOccupationReqInput,
+     UpdateWeightsFromTensorReqInput,
+@@ -38,12 +38,12 @@
+ from sglang.srt.server_args import ServerArgs
+ from sglang.srt.utils import (
+     assert_pkg_version,
+-    get_ip,
+-    get_open_port,
+     is_cuda,
+     set_prometheus_multiproc_dir,
+     set_ulimit,
+ )
++from sglang.srt.utils.network import get_local_ip_auto as get_ip
++from sglang.srt.utils.network import get_open_port
+ from tensordict import TensorDict
+ from torch.distributed.device_mesh import DeviceMesh, init_device_mesh
+ from torch.nn.utils.rnn import pad_sequence
+@@ -112,7 +112,7 @@
+         )
+     if is_cuda():
+         assert_pkg_version(
+-            "sgl-kernel",
++            "sglang-kernel",
+             "0.1.1",
+             "Please reinstall the latest version with `pip install sgl-kernel --force-reinstall`",
+         )
+@@ -291,7 +291,7 @@
+         super().__init__()
+         self.config = config
+         self._device_mesh_cpu = device_mesh
+-        os.environ.setdefault("SGL_DISABLE_TP_MEMORY_INBALANCE_CHECK", "true")
++        os.environ.pop("SGL_DISABLE_TP_MEMORY_INBALANCE_CHECK", None)
+ 
+         (
+             self._tool_schemas,
+@@ -331,7 +331,7 @@
+ 
+     def _init_distributed_env(self, device_mesh_cpu, **kwargs):
+         self._device_mesh_cpu = device_mesh_cpu
+-        os.environ.setdefault("SGL_DISABLE_TP_MEMORY_INBALANCE_CHECK", "true")
++        os.environ.pop("SGL_DISABLE_TP_MEMORY_INBALANCE_CHECK", None)
+         self.tensor_parallel_size = self.config.get("tensor_model_parallel_size", 1)
+         assert self.tensor_parallel_size <= dist.get_world_size(), (
+             "tensor parallel size should be less than or equal to the world size"
+@@ -485,6 +485,8 @@
+                 "attention_backend": attention_backend if attention_backend is not None else "fa3",
+                 # In async mode, we want token in token out.
+                 "skip_tokenizer_init": self.config.mode == "async",
++                "disable_cuda_graph": self.config.enforce_eager,
++                "disable_piecewise_cuda_graph": self.config.enforce_eager,
+             }
+ 
+             if is_server_mode:
+--- a/codes/verl/workers/sharding_manager/fsdp_sglang.py
++++ b/codes/verl/workers/sharding_manager/fsdp_sglang.py
+@@ -104,13 +104,18 @@
+     async def update_weights(self, params):
+         named_tensors = [(k, v) for k, v in params.items()]
+         update_weights_bucket_bytes = int(self.rollout_config.update_weights_bucket_megabytes) << 20
+-        for params_batch in get_named_tensor_buckets(named_tensors, update_weights_bucket_bytes):
++        rank = self.device_mesh["infer_tp"].get_local_rank()
++        for index, params_batch in enumerate(get_named_tensor_buckets(named_tensors, update_weights_bucket_bytes)):
++            if index == 0:
++                print(f'ATPO_ROLLOUT_SYNC rank={rank} first_bucket_start', flush=True)
+             await sgl_update_weights(
+                 engine=self.inference_engine,
+                 params_batch=params_batch,
+                 device_mesh_key="infer_tp",
+                 device_mesh=self.device_mesh,
+             )
++            if index == 0:
++                print(f'ATPO_ROLLOUT_SYNC rank={rank} first_bucket_done', flush=True)
+ 
+         if self.device_mesh["infer_tp"].get_local_rank() == 0:
+             await self.inference_engine.flush_cache()
+@@ -160,7 +165,10 @@
+                 log_gpu_memory_usage("Before resume SGLang weights + kv_cache in sharding manager", logger=logger)
+ 
+         # Copy, not share memory
++        rank = self.device_mesh["infer_tp"].get_local_rank()
++        print(f'ATPO_ROLLOUT_SYNC rank={rank} weights_start', flush=True)
+         await self.update_weights(params)
++        print(f'ATPO_ROLLOUT_SYNC rank={rank} weights_done', flush=True)
+         log_gpu_memory_usage("After sync model weights in sharding manager", logger=logger)
+ 
+         del params

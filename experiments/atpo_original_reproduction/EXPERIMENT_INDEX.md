@@ -18,3 +18,4 @@
 | [正式训练准入](SFT_ACCUMULATION_ADMISSION.md) | 当前 GPU、存储与 RL 后续阶段 |
 | [原版梯度口径与本轮资源核查](SFT_NATIVE_SCALING_AND_ADMISSION.md) | 固定原生梯度口径，双卡及 SSD 暂不满足正式 SFT 条件 |
 | [双卡累积验收](SFT_DUAL_GPU_ACCEPTANCE.md) | 双卡验收、正式 2 Epoch 训练、完整断点、HF 导出和格式检查均完成 |
+| [原版 RL Phase D/E Smoke](rl_smoke/README.md) | 患者、TP=2 及原版树搜索已实测，PPO 完成和恢复待验证 |
