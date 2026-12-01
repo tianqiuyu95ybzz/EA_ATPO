@@ -64,29 +64,45 @@
 @@ -19,4 +19,5 @@
  import json
  import logging
-+from recipe.atpo.smoke_phase_trace import trace_phase
++from recipe.atpo.smoke_phase_trace import install_reference_forward_trace, trace_phase
  import os
  import warnings
-@@ -837,4 +838,5 @@
+@@ -680,4 +681,7 @@
+                 self.config.ref.use_fused_kernels = use_fused_kernels
+             self.ref_policy = DataParallelPPOActor(config=self.config.ref, actor_module=self.ref_module_fsdp)
++            trace_phase("reference_worker.model_ready", rank=self.rank)
++            if self.config.actor.strategy == "fsdp":
++                install_reference_forward_trace(self.ref_module_fsdp, self.rank)
+ 
+         if self._is_actor:
+@@ -837,4 +841,5 @@
              return data
          assert self._is_ref
-+        trace_phase("reference_worker.ref_only", rank=self.rank)
++        trace_phase("reference_worker.rpc.enter", rank=self.rank)
          # else:
          # otherwise, the class have a standalone ref model
-@@ -847,5 +849,7 @@
+@@ -847,5 +852,9 @@
          with self.ulysses_sharding_manager:
              data = data.to("cpu")  # data will to device with each micro batch on ref.compute_log_prob
-+            trace_phase("reference_worker.forward.enter", rank=self.rank)
++            trace_phase("reference_worker.cpu_batch_ready", rank=self.rank, input_shape=tuple(data.batch["input_ids"].shape))
++            trace_phase("reference_worker.compute.enter", rank=self.rank)
              output, _ = self.ref_policy.compute_log_prob(data=data, calculate_entropy=False)
-+            trace_phase("reference_worker.forward.exit", rank=self.rank)
++            trace_phase("reference_worker.compute.exit", rank=self.rank)
++            trace_phase("reference_worker.log_prob_ready", rank=self.rank, shape=tuple(output.shape), device=output.device.type)
              output = DataProto.from_dict(tensors={"ref_log_prob": output})
  
-@@ -853,4 +857,5 @@
+@@ -853,4 +862,5 @@
  
          # https://pytorch.org/docs/stable/notes/fsdp.html#fsdp-notes
 +        trace_phase("reference_worker.reshard.enter", rank=self.rank)
          # unshard the root FSDP module
          if self.world_size > 1:
+@@ -860,4 +870,5 @@
+                 self.ref_policy.actor_module.reshard()
+ 
++        trace_phase("reference_worker.returning", rank=self.rank, device=output.batch["ref_log_prob"].device.type)
+         return output
+ 
 --- a/codes/recipe/atpo/mt_trainer.py
 +++ b/codes/recipe/atpo/mt_trainer.py
 @@ -20,4 +20,5 @@
@@ -181,7 +197,7 @@ diff --git a/codes/recipe/atpo/smoke_phase_trace.py b/codes/recipe/atpo/smoke_ph
 new file mode 100644
 --- /dev/null
 +++ b/codes/recipe/atpo/smoke_phase_trace.py
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,30 @@
 +"""Opt-in phase markers for the one-step PPO smoke."""
 +
 +import os
@@ -195,3 +211,20 @@ new file mode 100644
 +    if _enabled:
 +        dimensions = " ".join(f"{key}={value}" for key, value in counts_and_shapes.items())
 +        print(f"ATPO_PPO_PHASE ts={time.time():.3f} pid={os.getpid()} event={event} {dimensions}", flush=True)
++
++def install_reference_forward_trace(fsdp_model, rank):
++    if not _enabled:
++        return
++
++    def fsdp_enter(_module, _args):
++        trace_phase("reference_worker.fsdp_forward.enter", rank=rank)
++
++    def model_enter(_module, _args):
++        trace_phase("reference_worker.model_forward.enter", rank=rank)
++
++    def model_exit(_module, _args, _output):
++        trace_phase("reference_worker.model_forward.exit", rank=rank)
++
++    fsdp_model.register_forward_pre_hook(fsdp_enter)
++    fsdp_model.module.register_forward_pre_hook(model_enter)
++    fsdp_model.module.register_forward_hook(model_exit)
