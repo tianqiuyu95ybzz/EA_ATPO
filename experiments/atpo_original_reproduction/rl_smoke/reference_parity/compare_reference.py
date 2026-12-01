@@ -46,11 +46,15 @@ def read_fixture(path, torch):
     fixture = torch.load(path, map_location="cpu", weights_only=True)
     keys = ("input_ids", "attention_mask", "responses", "response_mask", "position_ids")
     tensors = [fixture[k] for k in keys]
+    actor_scores = fixture["old_log_probs"]
     size = tensors[0].shape[0]
     if any(t.ndim != 2 or t.shape[0] != size for t in tensors) or not size:
         raise ValueError("Expected nonempty rank-2 token tensors")
+    if actor_scores.shape != fixture["responses"].shape:
+        raise ValueError("Actor old log-prob shape must match responses")
     for index in range(size):
         row = {key: tensor[index].tolist() for key, tensor in zip(keys, tensors, strict=True)}
+        row["actor_scores"] = actor_scores[index].float().tolist()
         start, end, selected = layout(*(row[key] for key in keys))
         yield row, start, end, selected
 
@@ -69,6 +73,46 @@ def private_write(path, value):
     with os.fdopen(fd, "w", encoding="utf-8") as output:
         json.dump(value, output, allow_nan=False)
         output.write("\n")
+
+
+def kl_comparison(torch, rows, reference, candidate, config):
+    from verl.trainer.ppo.core_algos import agg_loss, kl_penalty
+
+    width = len(rows[0][0]["responses"])
+    shape = (len(rows), width)
+    mask = torch.zeros(shape, dtype=torch.bool)
+    actor = torch.zeros(shape, dtype=torch.float32)
+    pytorch = torch.zeros_like(actor)
+    sglang = torch.zeros_like(actor)
+    for i, ((row, _, _, selected), baseline, test) in enumerate(
+        zip(rows, reference, candidate, strict=True)
+    ):
+        indices = [j for _, j in selected]
+        old = [row["actor_scores"][j] for j in indices]
+        if not all(math.isfinite(value) for value in old):
+            raise ValueError("Non-finite selected Actor old log-prob")
+        mask[i, indices] = True
+        actor[i, indices] = torch.tensor(old, dtype=actor.dtype)
+        pytorch[i, indices] = torch.tensor(baseline, dtype=actor.dtype)
+        sglang[i, indices] = torch.tensor(test, dtype=actor.dtype)
+
+    actor.requires_grad_()
+    def summarize(scores):
+        tokens = kl_penalty(actor, scores, config["estimator"])
+        mean = agg_loss(tokens, mask, config["aggregation"])
+        gradient, = torch.autograd.grad(mean * config["coefficient"], actor)
+        return tokens.detach()[mask], mean.item(), gradient[mask]
+
+    baseline_tokens, baseline_mean, baseline_grad = summarize(pytorch)
+    candidate_tokens, candidate_mean, candidate_grad = summarize(sglang)
+    return {
+        "comparison_dtype": "float32",
+        "pytorch_kl": baseline_mean,
+        "sglang_kl": candidate_mean,
+        "weighted_loss_delta": (candidate_mean - baseline_mean) * config["coefficient"],
+        "max_token_kl_delta": (candidate_tokens - baseline_tokens).abs().max().item(),
+        "max_actor_log_prob_gradient_delta": (candidate_grad - baseline_grad).abs().max().item(),
+    }
 
 
 def main():
@@ -124,12 +168,15 @@ def main():
     if args.key_file:
         headers["Authorization"] = "Bearer " + args.key_file.read_text().strip()
     errors = []
+    candidate = []
     for (row, start, end, selected), expected in zip(rows, reference["scores"], strict=True):
         ids = row["input_ids"][start:end]
         first = selected[0][0]
         scores = sglang_scores(opener, f"http://127.0.0.1:{args.port}/generate",
                                headers, ids, first - start)
-        errors.extend(difference(expected, [scores[i - first] for i, _ in selected]))
+        selected_scores = [scores[i - first] for i, _ in selected]
+        errors.extend(difference(expected, selected_scores))
+        candidate.append(selected_scores)
     errors.sort()
     metrics = {
         "mean_absolute": sum(errors) / len(errors),
@@ -137,8 +184,10 @@ def main():
         "max_absolute": errors[-1],
     }
     passed = all(metrics[key] <= limit for key, limit in config["thresholds_nats"].items())
+    kl_metrics = kl_comparison(torch, rows, reference["scores"], candidate, config["kl_check"])
     result = dict(rows=len(rows), tokens=len(errors), errors_nats=metrics,
-                  tolerance_nats=config["thresholds_nats"], passed=passed)
+                  tolerance_nats=config["thresholds_nats"], token_thresholds_passed=passed,
+                  kl_at_actor_old_log_probs=kl_metrics)
     private_write(args.summary, result)
     print(json.dumps(result))
     if not passed:

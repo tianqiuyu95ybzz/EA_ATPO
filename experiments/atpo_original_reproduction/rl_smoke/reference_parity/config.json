@@ -5,5 +5,10 @@
     "mean_absolute": 0.05,
     "p99_absolute": 0.20,
     "max_absolute": 0.35
+  },
+  "kl_check": {
+    "estimator": "low_var_kl",
+    "aggregation": "seq-mean-token-mean",
+    "coefficient": 0.01
   }
 }

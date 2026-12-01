@@ -9,3 +9,5 @@
 资源复核通过后，可在新隔离 worktree 上追加 `git -C "$RUN/pinned" apply "$RUN/ppo_phase_trace.patch"`。以 `ATPO_PPO_PHASE_TRACE=1 bash "$RUN/launch_rl_smoke.sh" preview` 核对 Ray 的环境变量，再用同一配置将 `preview` 改为 `run`。查看日志前缀 `ATPO_PPO_PHASE`。诊断字段限元信息，完整日志保留在服务器受控目录。
 
 复跑时依次应用 `reference_preflight.patch` 和 `resume_smoke_probe.patch`，开启 `ATPO_REFERENCE_PREFLIGHT=1 ATPO_PPO_PHASE_TRACE=1`。Reference 在正式 rollout 前使用同两例的实际 prompt token 做独立 RPC，验证返回维度及有限值。测试批不进入 PPO。原版单步完成并保存后，用相同 trainer 的原版加载入口验证 Actor、Critic 和 DataLoader 恢复。启动日志先写 `log/ppo.log.tmp`，退出后改名为 `log/ppo.log`，避免触发保护既有日志的启动检查。
+
+[Reference 后端准入、管理员报障摘要与 119 迁移评估](REFERENCE_BACKEND_ADMISSION.md)

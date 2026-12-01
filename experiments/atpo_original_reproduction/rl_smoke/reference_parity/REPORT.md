@@ -6,7 +6,7 @@
 
 - `atpo-ppo-restart-20261201` 与患者服务仍在。Raylet、TaskRunner 和两张卡的 Reference rank 均观察到 `D / folio_wait_bit_common`。I/O PSI `full avg60` 约 93.9%，两卡利用率 0%，剩余显存约 47,241 / 72,842 MiB。两卡仍有本轮 Ray/SGLang 计算进程。此次没有停止、抢占或启动 GPU 作业。
 - 两个原运行目录均没有 rollout 或 checkpoint 目录，也未找到 token batch 导出。首轮的真实树搜索有终止轨迹计数，但未持久化 PPO 输入 Tensor。上次 Reference preflight 的输入是原病例提示末尾片段，仅用来测 RPC，未生成真实 PPO 轨迹。本轮不会拿它代替真实 response，也不会将解码结果重新分词。
-- 新增捕获补丁只在显式启用时从原生 trainer 取已经组好的真实 batch。它保存 `input_ids`、`attention_mask`、`position_ids`、`responses` 和 `response_mask`，写入权限为 0600 的新文件，并在任何优化器更新前退出。原 token 文件和逐 token 数值仅留在受控运行目录。
+- 新增捕获补丁只在显式启用时从原生 trainer 取已经组好的真实 batch。它保存 `input_ids`、`attention_mask`、`position_ids`、`responses` 和 `response_mask`，以及已经由真实 Actor 计算的 `old_log_probs`，写入权限为 0600 的新文件，并在任何优化器更新前退出。原 token 文件和逐 token 数值仅留在受控运行目录。
 
 ## 原 Reference 口径
 
@@ -37,3 +37,9 @@ python compare_reference.py sglang --fixture "$PRIVATE_BATCH" --port "$REF_PORT"
 | FSDP 数值对照 | 未运行 |
 | Adapter 与并发显存布局验收 | 未进入 |
 | 真实 PPO 更新与 checkpoint 保存/重载 | 未运行 |
+
+## 23:15 准入复查
+
+63 仍存在 D 状态与严重 I/O 等待，119 当前每卡约剩 2 GiB。本轮没有 GPU 评分。[资源和迁移评估](../REFERENCE_BACKEND_ADMISSION.md)
+
+在原 capture 补丁中将导出点移到真实 Actor old log-prob 回传后、Reference RPC 之前。对照脚本沿用原原生打分口径，额外使用上游的 `low_var_kl`、`seq-mean-token-mean` 和系数 0.01，在同一批实际 Actor old log-prob 处用 FP32 报告两后端 KL、加权损失差、最大单 token KL 差和关于 Actor log-prob 的最大梯度差。该比较是一阶诊断，完整 PPO 优化行为仍须真实 Smoke 核验。逐 token 阈值通过只标记为 `token_thresholds_passed`，后端选择还需结合 KL 和梯度差。KL 代码及补丁通过静态检查，未做实测。
