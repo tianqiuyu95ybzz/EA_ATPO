@@ -15,7 +15,14 @@ mode=${1:?use preview or run}
 trace_args=()
 if [[ ${ATPO_PPO_PHASE_TRACE:-0} == 1 ]]; then
   export ATPO_PPO_PHASE_TRACE
-  trace_args=(+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_PPO_PHASE_TRACE=1)
+  trace_args=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_PPO_PHASE_TRACE='1'")
+fi
+if [[ ${ATPO_REFERENCE_PREFLIGHT:-0} == 1 ]]; then
+  if [[ ${ATPO_PPO_PHASE_TRACE:-0} != 1 ]]; then
+    printf '%s\n' 'ATPO_REFERENCE_PREFLIGHT requires ATPO_PPO_PHASE_TRACE=1' >&2
+    exit 2
+  fi
+  trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_REFERENCE_PREFLIGHT='1'")
 fi
 case "$mode" in
   preview) export CUDA_VISIBLE_DEVICES=; extra=(--cfg job);;

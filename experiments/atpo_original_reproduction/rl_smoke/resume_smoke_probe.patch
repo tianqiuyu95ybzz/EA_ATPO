@@ -1,0 +1,27 @@
+--- a/codes/recipe/atpo/mt_main.py
++++ b/codes/recipe/atpo/mt_main.py
+@@ -361,2 +361,24 @@
+         trainer.fit()
++        if os.environ.get("ATPO_REFERENCE_PREFLIGHT") == "1":
++            from pathlib import Path
++
++            checkpoint_root = Path(config.trainer.default_local_dir)
++            tracker = checkpoint_root / "latest_checkpointed_iteration.txt"
++            step = int(tracker.read_text().strip())
++            checkpoint = checkpoint_root / f"global_step_{step}"
++            if step != 1 or not (checkpoint / "data.pt").is_file():
++                raise RuntimeError("Missing step-one checkpoint or dataloader state")
++            for role in ("actor", "critic"):
++                for rank in range(2):
++                    for key in ("model", "optim", "extra_state"):
++                        filename = f"{key}_world_size_2_rank_{rank}.pt"
++                        if not (checkpoint / role / filename).is_file():
++                            raise RuntimeError(f"Missing checkpoint component {role}/{filename}")
++            config.trainer.resume_mode = "resume_path"
++            config.trainer.resume_from_path = str(checkpoint)
++            config.trainer.del_local_ckpt_after_load = False
++            trainer._load_checkpoint()
++            if trainer.global_steps != step:
++                raise RuntimeError("Checkpoint global step did not restore")
++            trace_phase("checkpoint.reload.pass", step=step)
+ 
