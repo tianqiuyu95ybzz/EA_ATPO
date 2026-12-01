@@ -12,6 +12,11 @@ export ATPO_PATIENT_KEY_FILE="$run/patient.key"
 actor="$project/private/atpo-sft-formal-hf-20261201"
 train="$run/data/train.parquet"
 mode=${1:?use preview or run}
+trace_args=()
+if [[ ${ATPO_PPO_PHASE_TRACE:-0} == 1 ]]; then
+  export ATPO_PPO_PHASE_TRACE
+  trace_args=(+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_PPO_PHASE_TRACE=1)
+fi
 case "$mode" in
   preview) export CUDA_VISIBLE_DEVICES=; extra=(--cfg job);;
   run)
@@ -69,4 +74,4 @@ exec bash recipe/atpo/run.sh \
   "trainer.default_local_dir=$run/checkpoints" \
   "trainer.rollout_data_dir=$run/rollouts" "trainer.validation_data_dir=$run/validation" \
   ray_kwargs.ray_init.num_cpus=12 +ray_kwargs.ray_init.object_store_memory=3221225472 \
-  "${extra[@]}"
+  "${trace_args[@]}" "${extra[@]}"

@@ -1,0 +1,197 @@
+--- a/codes/recipe/atpo/user_assistant_agent_loop.py
++++ b/codes/recipe/atpo/user_assistant_agent_loop.py
+@@ -32,4 +32,5 @@
+ from langgraph.prebuilt import ToolNode
+ 
++from recipe.atpo.smoke_phase_trace import trace_phase
+ from recipe.atpo.chat_model import (
+     ChatModel,
+@@ -584,7 +585,9 @@
+         print(f"Generated {len(final_trajectories)} final trajectories.")
+ 
++        trace_phase("tree.convert.enter", leaves=len(final_trajectories))
+         outputs = [
+             convert_to_agent_output(node, rollout.response_length) for node in final_trajectories
+         ]
+ 
++        trace_phase("tree.convert.exit", trajectories=len(outputs))
+         return outputs
+--- a/codes/recipe/atpo/agent_loop.py
++++ b/codes/recipe/atpo/agent_loop.py
+@@ -16,4 +16,5 @@
+ import logging
+ import math
++from recipe.atpo.smoke_phase_trace import trace_phase
+ import os
+ import random
+@@ -534,7 +535,10 @@
+             kwargs['statistic_metrics'] = statistic_metrics
+             tasks.append(asyncio.create_task(self._run_agent_loop(sampling_params, trajectory_info[i], **kwargs)))
++        trace_phase("worker.gather.enter", tasks=len(tasks))
+         outputs = await asyncio.gather(*tasks)
++        trace_phase("worker.gather.exit", groups=len(outputs))
+ 
+         output, repeat_time_list = self._postprocess(outputs)
++        trace_phase("worker.batch.exit", input_shape=tuple(output.batch["input_ids"].shape), groups=len(repeat_time_list))
+         return output, repeat_time_list
+ 
+@@ -703,4 +707,5 @@
+                         ))
+ 
++            trace_phase("worker.pad.exit", trajectories=len(internal_outputs))
+             return internal_outputs
+ 
+@@ -899,4 +904,5 @@
+             self.wake_up()
+         chunkes = prompts.chunk(len(self.agent_loop_workers))
++        trace_phase("manager.ray_get.enter", workers=len(self.agent_loop_workers))
+         outputs_and_repeat_time_lists = ray.get(
+             [
+@@ -906,4 +912,5 @@
+         )
+         outputs = []
++        trace_phase("manager.ray_get.exit", workers=len(outputs_and_repeat_time_lists))
+         repeat_time_lists_flatten = []
+         for output, repeat_time_list in outputs_and_repeat_time_lists:
+@@ -923,4 +930,5 @@
+ 
+         output.meta_info = {"timing": timing, "statistics_metric": statistics_metric}
++        trace_phase("manager.batch.exit", input_shape=tuple(output.batch["input_ids"].shape))
+         return output, repeat_time_lists_flatten
+ 
+--- a/codes/verl/workers/fsdp_workers.py
++++ b/codes/verl/workers/fsdp_workers.py
+@@ -19,4 +19,5 @@
+ import json
+ import logging
++from recipe.atpo.smoke_phase_trace import trace_phase
+ import os
+ import warnings
+@@ -837,4 +838,5 @@
+             return data
+         assert self._is_ref
++        trace_phase("reference_worker.ref_only", rank=self.rank)
+         # else:
+         # otherwise, the class have a standalone ref model
+@@ -847,5 +849,7 @@
+         with self.ulysses_sharding_manager:
+             data = data.to("cpu")  # data will to device with each micro batch on ref.compute_log_prob
++            trace_phase("reference_worker.forward.enter", rank=self.rank)
+             output, _ = self.ref_policy.compute_log_prob(data=data, calculate_entropy=False)
++            trace_phase("reference_worker.forward.exit", rank=self.rank)
+             output = DataProto.from_dict(tensors={"ref_log_prob": output})
+ 
+@@ -853,4 +857,5 @@
+ 
+         # https://pytorch.org/docs/stable/notes/fsdp.html#fsdp-notes
++        trace_phase("reference_worker.reshard.enter", rank=self.rank)
+         # unshard the root FSDP module
+         if self.world_size > 1:
+--- a/codes/recipe/atpo/mt_trainer.py
++++ b/codes/recipe/atpo/mt_trainer.py
+@@ -20,4 +20,5 @@
+ 
+ import json
++from recipe.atpo.smoke_phase_trace import trace_phase
+ import os
+ import re
+@@ -1190,4 +1191,5 @@
+                         else:
+                             gen_batch_output, repeat_time_list = self.async_rollout_manager.generate_sequences(gen_batch)
++                        trace_phase("trainer.rollout.exit", input_shape=tuple(gen_batch_output.batch["input_ids"].shape))
+                         timing_raw.update(gen_batch_output.meta_info["timing"])
+                         metrics.update(gen_batch_output.meta_info["statistics_metric"])
+@@ -1215,4 +1217,5 @@
+                             del gen_baseline_batch, gen_baseline_output
+ 
++                    trace_phase("trainer.batch.enter")
+                     # repeat to align with repeated responses in rollout
+                     if repeat_time_list:
+@@ -1236,4 +1239,5 @@
+                     batch.meta_info["global_token_num"] = torch.sum(batch.batch["attention_mask"], dim=-1).tolist()
+ 
++                    trace_phase("trainer.reward.enter", input_shape=tuple(batch.batch["input_ids"].shape))
+                     with marked_timer("reward", timing_raw, color="yellow"):
+                         # compute reward model score
+@@ -1247,7 +1251,10 @@
+                             reward_tensor, reward_extra_infos_dict = compute_reward(batch, self.reward_fn)
+ 
++                    trace_phase("trainer.reward.dispatched")
+                     # recompute old_log_probs
+                     with marked_timer("old_log_prob", timing_raw, color="blue"):
++                        trace_phase("trainer.actor_log_prob.enter")
+                         old_log_prob = self.actor_rollout_wg.compute_log_prob(batch)
++                        trace_phase("trainer.actor_log_prob.exit")
+                         entropys = old_log_prob.batch["entropys"]
+                         response_masks = batch.batch["response_mask"]
+@@ -1267,4 +1274,5 @@
+                     if self.use_reference_policy:
+                         # compute reference log_prob
++                        trace_phase("trainer.reference.enter")
+                         with marked_timer("ref", timing_raw, color="olive"):
+                             if not self.ref_in_actor:
+@@ -1274,6 +1282,8 @@
+                             batch = batch.union(ref_log_prob)
+ 
++                    trace_phase("trainer.reference.exit", enabled=self.use_reference_policy)
+                     # compute values
+                     if self.use_critic:
++                        trace_phase("trainer.values.enter")
+                         with marked_timer("values", timing_raw, color="cyan"):
+                             if 'value_response_mask' in batch.batch.keys():
+@@ -1291,4 +1301,6 @@
+                             batch = batch.union(values)
+ 
++                    trace_phase("trainer.values.exit", enabled=self.use_critic)
++                    trace_phase("trainer.advantage.enter")
+                     with marked_timer("adv", timing_raw, color="brown"):
+                         # we combine with rule-based rm
+@@ -1332,6 +1344,8 @@
+                             )
+                         
++                    trace_phase("trainer.advantage.exit")
+                     # update critic
+                     if self.use_critic:
++                        trace_phase("trainer.critic_update.enter")
+                         with marked_timer("update_critic", timing_raw, color="pink"):
+                             if 'value_response_mask' in batch.batch.keys():
+@@ -1347,4 +1361,5 @@
+                             else:
+                                 critic_output = self.critic_wg.update_critic(batch)
++                        trace_phase("trainer.critic_update.exit")
+                         critic_output_metrics = reduce_metrics(critic_output.meta_info["metrics"])
+                         metrics.update(critic_output_metrics)
+@@ -1355,5 +1370,7 @@
+                         with marked_timer("update_actor", timing_raw, color="red"):
+                             batch.meta_info["multi_turn"] = self.config.actor_rollout_ref.rollout.multi_turn.enable
++                            trace_phase("trainer.actor_update.enter")
+                             actor_output = self.actor_rollout_wg.update_actor(batch)
++                            trace_phase("trainer.actor_update.exit")
+                         actor_output_metrics = reduce_metrics(actor_output.meta_info["metrics"])
+                         metrics.update(actor_output_metrics)
+@@ -1417,5 +1434,7 @@
+                         print("Force saving checkpoint: ESI instance expiration approaching.")
+                     with marked_timer("save_checkpoint", timing_raw, color="green"):
++                        trace_phase("trainer.checkpoint.enter", step=self.global_steps)
+                         self._save_checkpoint()
++                        trace_phase("trainer.checkpoint.exit", step=self.global_steps)
+ 
+                 with marked_timer("stop_profile", timing_raw):
+diff --git a/codes/recipe/atpo/smoke_phase_trace.py b/codes/recipe/atpo/smoke_phase_trace.py
+new file mode 100644
+--- /dev/null
++++ b/codes/recipe/atpo/smoke_phase_trace.py
+@@ -0,0 +1,13 @@
++"""Opt-in phase markers for the one-step PPO smoke."""
++
++import os
++import time
++
++
++_enabled = os.environ.get("ATPO_PPO_PHASE_TRACE") == "1"
++
++
++def trace_phase(event, **counts_and_shapes):
++    if _enabled:
++        dimensions = " ".join(f"{key}={value}" for key, value in counts_and_shapes.items())
++        print(f"ATPO_PPO_PHASE ts={time.time():.3f} pid={os.getpid()} event={event} {dimensions}", flush=True)

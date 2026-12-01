@@ -15,7 +15,7 @@
 
 先处理固定版框架与当前版本之间的导入位置、Tokenizer 返回类型、分发包名和 Transformer API 差异。单卡患者进程占用 GPU 0 后，SGLang TP=2 的默认对称容量检查拒绝同机 Rollout。最终采用经项目 GPU 进程校验的具名检查配置及较低 Rollout 显存配额。Actor 和 Critic 使用 SDPA 适配本机 Transformers 5.6 的 FlashAttention 调用故障。原始训练和搜索公式保持固定。
 
-最终真实搜索结束后，驱动未给出 PPO 完成回执。检查中 Ray 驱动、Agent Loop、WorkerDict 曾同时处于 Linux D（disk sleep），`/proc/pressure/io` 的 full avg60 为约 95%，约 12 GiB swap 已用。该观测定位到轨迹返回与下游训练之间的阻塞，尚未核实具体触发 I/O 等待的文件或调用。保留实际日志，发出本轮进程停止信号。
+最终真实搜索结束后，驱动未给出 PPO 完成回执。检查中 Ray 驱动、Agent Loop、WorkerDict 曾同时处于 Linux D（disk sleep），`/proc/pressure/io` 的 full avg60 为约 95%，约 12 GiB swap 已用。该观测定位到轨迹返回与下游训练之间的阻塞，尚未核实具体触发 I/O 等待的文件或调用。保留实际日志，发出本轮进程停止信号。后续现场检查确认旧进程仍在，并将最后可见阶段定位到 Reference log-prob 调用。[PPO 回传与 I/O 核查](PPO_HANDOFF_IO_AUDIT.md)
 
 ## 受控产物
 
