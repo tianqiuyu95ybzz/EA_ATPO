@@ -15,3 +15,5 @@
 [PPO 闭环验收 2026-12-02](PPO_CLOSURE_20261202.md)
 
 [Reference 脱离 CPU offload 的双卡实测](REFERENCE_GPU_RESIDENT_20261202.md)
+
+[Rollout 分阶段显存管理与 PPO 验收](ROLLOUT_MEMORY_20261202.md)

@@ -35,6 +35,12 @@ fi
 if [[ ${ATPO_SMOKE_CRITIC_NO_FOREACH:-0} == 1 ]]; then
   trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_SMOKE_CRITIC_NO_FOREACH='1'")
 fi
+if [[ ${ATPO_SMOKE_RELEASE_ROLLOUT_KV:-0} == 1 ]]; then
+  trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_SMOKE_RELEASE_ROLLOUT_KV='1'")
+fi
+if [[ ${ATPO_SMOKE_RELEASE_ROLLOUT_WEIGHTS:-0} == 1 ]]; then
+  trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_SMOKE_RELEASE_ROLLOUT_WEIGHTS='1'")
+fi
 case "$mode" in
   preview) export CUDA_VISIBLE_DEVICES=; extra=(--cfg job);;
   run)

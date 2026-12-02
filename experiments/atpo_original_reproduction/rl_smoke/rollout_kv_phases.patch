@@ -1,0 +1,152 @@
+--- a/codes/verl/workers/fsdp_workers.py
++++ b/codes/verl/workers/fsdp_workers.py
+@@ -109,4 +109,12 @@
+ 
+ 
++def _trace_update_memory(stage, rank):
++    free, _ = torch.cuda.mem_get_info()
++    trace_phase(f"worker.{stage}", rank=rank, free_mib=free // 2**20,
++                allocated_mib=torch.cuda.memory_allocated() // 2**20,
++                reserved_mib=torch.cuda.memory_reserved() // 2**20,
++                peak_mib=torch.cuda.max_memory_allocated() // 2**20)
++
++
+ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
+     """
+@@ -717,4 +725,7 @@
+     @DistProfiler.annotate(color="red", role="actor_update")
+     def update_actor(self, data: DataProto):
++        if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_KV") == "1":
++            torch.cuda.reset_peak_memory_stats()
++            _trace_update_memory("actor_update_start", self.rank)
+         assert self._is_actor
+         if self._is_offload_param:
+@@ -729,4 +740,6 @@
+             with Timer(name="update_policy", logger=None) as timer:
+                 metrics = self.actor.update_policy(data=data)
++            if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_KV") == "1":
++                _trace_update_memory("actor_update_done", self.rank)
+             delta_time = timer.last
+             global_num_tokens = data.meta_info["global_token_num"]
+@@ -1335,4 +1348,7 @@
+     @DistProfiler.annotate(color="pink")
+     def update_critic(self, data: DataProto):
++        if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_KV") == "1":
++            torch.cuda.reset_peak_memory_stats()
++            _trace_update_memory("critic_update_start", self.rank)
+         if self._is_offload_param:
+             load_fsdp_model_to_gpu(self.critic_module)
+@@ -1345,4 +1361,6 @@
+             with Timer(name="update_critic", logger=None) as timer:
+                 metrics = self.critic.update_critic(data=data)
++            if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_KV") == "1":
++                _trace_update_memory("critic_update_done", self.rank)
+             delta_time = timer.last
+ 
+@@ -1814,4 +1832,40 @@
+ 
+     @register(dispatch_mode=Dispatch.DIRECT_ROLLOUT_METHOD)
++    async def rollout_kv_memory(self, operation):
++        engine = self.rollout.rollout._engine
++        if engine is None or self.config.rollout.free_cache_engine:
++            raise RuntimeError("KV-only management requires the initialized TP master")
++        if self.config.rollout.load_format != "safetensors":
++            raise RuntimeError("KV-only management requires real preloaded weights")
++        if operation == "release":
++            await engine.release_memory_occupation(
++                tags=["kv_cache", "weights"] if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_WEIGHTS") == "1" else ["kv_cache"]
++            )
++            # The pinned adapter assumes dummy startup weights. They are already loaded.
++            engine._need_reload = False
++        elif operation == "resume":
++            await engine.resume_memory_occupation(
++                tags=["kv_cache", "weights"] if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_WEIGHTS") == "1" else ["kv_cache"]
++            )
++        else:
++            raise ValueError("Invalid KV operation")
++        return True
++
++    @register(dispatch_mode=Dispatch.DIRECT_ROLLOUT_METHOD)
++    async def smoke_sync_rollout_weights(self):
++        if self.config.rollout.free_cache_engine:
++            raise RuntimeError("Expected KV-only rollout memory management")
++        await self.rollout_sharding_manager.wake_up()
++        return True
++
++    @register(dispatch_mode=Dispatch.DIRECT_ROLLOUT_METHOD)
++    async def smoke_gpu_memory(self):
++        free, total = torch.cuda.mem_get_info()
++        return {"rank": self.rank, "free_mib": free // 2**20, "total_mib": total // 2**20,
++                "allocated_mib": torch.cuda.memory_allocated() // 2**20,
++                "reserved_mib": torch.cuda.memory_reserved() // 2**20,
++                "peak_mib": torch.cuda.max_memory_allocated() // 2**20}
++
++    @register(dispatch_mode=Dispatch.DIRECT_ROLLOUT_METHOD)
+     async def wake_up(self):
+         await self.rollout.wake_up()
+--- a/codes/verl/workers/rollout/sglang_rollout/async_sglang_server.py
++++ b/codes/verl/workers/rollout/sglang_rollout/async_sglang_server.py
+@@ -85,4 +85,13 @@
+         return await self.master_worker.generate.remote(prompt_ids, sampling_params, request_id, image_data=image_data)
+ 
++    async def rollout_kv_memory(self, operation):
++        before = await asyncio.gather(*(worker.smoke_gpu_memory.remote() for worker in self.workers))
++        await self.master_worker.rollout_kv_memory.remote(operation)
++        after = await asyncio.gather(*(worker.smoke_gpu_memory.remote() for worker in self.workers))
++        return before, after
++
++    async def smoke_sync_rollout_weights(self):
++        await asyncio.gather(*(worker.smoke_sync_rollout_weights.remote() for worker in self.workers))
++
+     async def wake_up(self):
+         if not self.config.rollout.free_cache_engine:
+--- a/codes/recipe/atpo/agent_loop.py
++++ b/codes/recipe/atpo/agent_loop.py
+@@ -940,4 +940,8 @@
+         output.meta_info = {"timing": timing, "statistics_metric": statistics_metric}
+         trace_phase("manager.batch.exit", input_shape=tuple(output.batch["input_ids"].shape))
++        if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_KV") == "1":
++            if self.config.trainer.total_training_steps != 1 or self.config.actor_rollout_ref.rollout.free_cache_engine:
++                raise RuntimeError("KV-only release is limited to the one-step Smoke")
++            self.smoke_rollout_kv("release")
+         return output, repeat_time_lists_flatten
+ 
+@@ -1010,4 +1014,27 @@
+ 
+ 
++    def smoke_rollout_kv(self, operation):
++        snapshots = ray.get([server.rollout_kv_memory.remote(operation) for server in self.async_llm_servers])
++        for before, after in snapshots:
++            for prior, current in zip(before, after, strict=True):
++                if prior["rank"] != current["rank"]:
++                    raise RuntimeError("Rollout rank changed during memory sampling")
++                delta = current["free_mib"] - prior["free_mib"]
++                trace_phase(f"rollout.kv_{operation}", rank=current["rank"], delta_free_mib=delta,
++                            before=prior, after=current)
++                if operation == "release" and delta <= 0:
++                    raise RuntimeError("KV release did not increase free GPU memory")
++
++    def smoke_resume_sync_and_generate(self, ids):
++        self.smoke_rollout_kv("resume")
++        trace_phase("rollout.sync.enter")
++        ray.get([server.smoke_sync_rollout_weights.remote() for server in self.async_llm_servers])
++        trace_phase("rollout.sync.exit")
++        result = ray.get(self.async_llm_servers[0].generate.remote(
++            ids, {"max_new_tokens": 1, "temperature": 0}, "smoke-after-update"))
++        if not result.token_ids:
++            raise RuntimeError("Resumed rollout returned no output tokens")
++        trace_phase("rollout.resume_generate.pass", tokens=len(result.token_ids))
++
+     def wake_up(self):
+         """Wake up all rollout server instances."""
+--- a/codes/recipe/atpo/mt_main.py
++++ b/codes/recipe/atpo/mt_main.py
+@@ -415,4 +415,8 @@
+                 raise RuntimeError("Checkpoint global step did not restore")
+             trace_phase("checkpoint.reload.pass", step=step)
++            if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_KV") == "1":
++                example = train_dataset[0]
++                ids = example["input_ids"][example["attention_mask"].bool()].tolist()
++                trainer.async_rollout_manager.smoke_resume_sync_and_generate(ids)
+ 
+ 
