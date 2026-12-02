@@ -1,0 +1,39 @@
+--- a/codes/verl/workers/fsdp_workers.py
++++ b/codes/verl/workers/fsdp_workers.py
+@@ -827,2 +827,20 @@
+ 
++    @register(dispatch_mode=Dispatch.ONE_TO_ALL)
++    def release_smoke_reference(self):
++        if not self._is_ref or os.environ.get("ATPO_RELEASE_SMOKE_REFERENCE") != "1":
++            raise RuntimeError("Reference release is only valid for the one-step Smoke")
++        import gc
++
++        before = torch.cuda.memory_allocated()
++        offload_fsdp_model_to_cpu(self.ref_module_fsdp, empty_cache=False)
++        self.ref_policy = None
++        self.ref_module_fsdp = None
++        gc.collect()
++        torch.cuda.synchronize()
++        torch.cuda.empty_cache()
++        after = torch.cuda.memory_allocated()
++        trace_phase("reference_worker.released", rank=self.rank, before_mib=before // 2**20, after_mib=after // 2**20)
++        if before - after < 2**30:
++            raise RuntimeError("Reference release did not reclaim at least 1 GiB on this rank")
++
+     @register(dispatch_mode=make_nd_compute_dataproto_dispatch_fn(mesh_name="actor"))
+--- a/codes/recipe/atpo/mt_trainer.py
++++ b/codes/recipe/atpo/mt_trainer.py
+@@ -1274,2 +1274,13 @@
+                             batch = batch.union(ref_log_prob)
++
++                    if os.environ.get("ATPO_RELEASE_SMOKE_REFERENCE") == "1":
++                        if not (
++                            self.total_training_steps == 1 and self.use_reference_policy
++                            and not self.ref_in_actor and self.config.trainer.test_freq <= 0
++                            and not self.config.trainer.val_before_train
++                        ):
++                            raise RuntimeError("Reference release requires single-step training without validation")
++                        trace_phase("trainer.reference_release.enter")
++                        self.ref_policy_wg.release_smoke_reference()
++                        trace_phase("trainer.reference_release.exit")
+ 

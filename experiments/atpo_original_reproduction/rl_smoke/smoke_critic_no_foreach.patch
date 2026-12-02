@@ -1,0 +1,8 @@
+--- a/codes/verl/workers/fsdp_workers.py
++++ b/codes/verl/workers/fsdp_workers.py
+@@ -1212,4 +1212,5 @@
+             betas=config.optim.get("betas", (0.9, 0.999)),
+             weight_decay=config.optim.get("weight_decay", 1e-2),
++            foreach=False if os.environ.get("ATPO_SMOKE_CRITIC_NO_FOREACH") == "1" else None,
+         )
+ 

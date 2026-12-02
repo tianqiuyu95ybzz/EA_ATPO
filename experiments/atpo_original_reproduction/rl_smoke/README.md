@@ -13,3 +13,5 @@
 [Reference 后端准入、管理员报障摘要与 119 迁移评估](REFERENCE_BACKEND_ADMISSION.md)
 
 [PPO 闭环验收 2026-12-02](PPO_CLOSURE_20261202.md)
+
+[Reference 脱离 CPU offload 的双卡实测](REFERENCE_GPU_RESIDENT_20261202.md)

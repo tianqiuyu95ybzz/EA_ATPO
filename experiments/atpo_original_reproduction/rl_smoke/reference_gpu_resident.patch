@@ -1,0 +1,13 @@
+--- a/codes/verl/workers/fsdp_workers.py
++++ b/codes/verl/workers/fsdp_workers.py
+@@ -426,4 +426,10 @@
+         fsdp_strategy = self.config.actor.strategy
+         if fsdp_strategy == "fsdp":
++            if role == "ref":
++                if os.environ.get("ATPO_REF_GPU_RESIDENT") == "1":
++                    if fsdp_config.get("param_offload", True):
++                        raise RuntimeError("GPU-resident Reference requires ref param_offload=false")
++                    cpu_offload = None
++                trace_phase("reference_worker.cpu_offload_config", rank=self.rank, enabled=cpu_offload is not None)
+             actor_module_fsdp = FSDP(
+                 actor_module,

@@ -24,6 +24,17 @@ if [[ ${ATPO_REFERENCE_PREFLIGHT:-0} == 1 ]]; then
   fi
   trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_REFERENCE_PREFLIGHT='1'")
 fi
+ref_param_offload=true
+if [[ ${ATPO_REF_GPU_RESIDENT:-0} == 1 ]]; then
+  ref_param_offload=false
+  trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_REF_GPU_RESIDENT='1'")
+fi
+if [[ ${ATPO_RELEASE_SMOKE_REFERENCE:-0} == 1 ]]; then
+  trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_RELEASE_SMOKE_REFERENCE='1'")
+fi
+if [[ ${ATPO_SMOKE_CRITIC_NO_FOREACH:-0} == 1 ]]; then
+  trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_SMOKE_CRITIC_NO_FOREACH='1'")
+fi
 case "$mode" in
   preview) export CUDA_VISIBLE_DEVICES=; extra=(--cfg job);;
   run)
@@ -66,7 +77,7 @@ exec bash recipe/atpo/run.sh \
   actor_rollout_ref.actor.ppo_max_token_len_per_gpu=8192 \
   actor_rollout_ref.actor.fsdp_config.param_offload=true \
   actor_rollout_ref.actor.fsdp_config.optimizer_offload=true \
-  actor_rollout_ref.ref.fsdp_config.param_offload=true \
+  "actor_rollout_ref.ref.fsdp_config.param_offload=$ref_param_offload" \
   critic.model.fsdp_config.param_offload=true critic.model.fsdp_config.optimizer_offload=true \
   actor_rollout_ref.rollout.gpu_memory_utilization=0.20 +actor_rollout_ref.rollout.engine_kwargs.sglang.attention_backend=triton \
   actor_rollout_ref.rollout.free_cache_engine=false actor_rollout_ref.rollout.load_format=safetensors \
