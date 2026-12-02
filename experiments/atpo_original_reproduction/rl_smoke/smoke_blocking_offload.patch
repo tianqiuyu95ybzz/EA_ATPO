@@ -1,0 +1,81 @@
+--- a/codes/verl/utils/fsdp_utils.py
++++ b/codes/verl/utils/fsdp_utils.py
+@@ -141,5 +141,5 @@
+ 
+ @torch.no_grad()
+-def offload_fsdp_model_to_cpu(model: FSDP, empty_cache: bool = True):
++def offload_fsdp_model_to_cpu(model: FSDP, empty_cache: bool = True, *, non_blocking=True):
+     if fsdp_version(model) == 2:
+         offload_fsdp2_model_to_cpu(model, empty_cache)
+@@ -159,5 +159,5 @@
+             and flat_param.data.size() == flat_param._local_shard.size()
+         )
+-        handle.flat_param_to(torch.device("cpu"), non_blocking=True)
++        handle.flat_param_to(torch.device("cpu"), non_blocking=non_blocking)
+         # the following still keeps id(._local_shard) != id(.data)
+         flat_param._local_shard = flat_param.data
+@@ -201,5 +201,5 @@
+ 
+ @torch.no_grad()
+-def offload_fsdp_optimizer(optimizer):
++def offload_fsdp_optimizer(optimizer, *, non_blocking=True):
+     if not optimizer.state:
+         return
+@@ -209,5 +209,5 @@
+             for key, value in state.items():
+                 if isinstance(value, torch.Tensor):
+-                    state[key] = value.to("cpu", non_blocking=True)
++                    state[key] = value.to("cpu", non_blocking=non_blocking)
+ 
+ 
+--- a/codes/verl/workers/fsdp_workers.py
++++ b/codes/verl/workers/fsdp_workers.py
+@@ -725,4 +725,5 @@
+     @DistProfiler.annotate(color="red", role="actor_update")
+     def update_actor(self, data: DataProto):
++        blocking_offload = os.environ.get("ATPO_SMOKE_BLOCKING_OFFLOAD") == "1"
+         if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_KV") == "1":
+             torch.cuda.reset_peak_memory_stats()
+@@ -762,8 +763,16 @@
+ 
+         if self._is_offload_param:
+-            offload_fsdp_model_to_cpu(self.actor_module_fsdp)
++            if blocking_offload:
++                _trace_update_memory("actor_model_offload_start", self.rank)
++            offload_fsdp_model_to_cpu(self.actor_module_fsdp, non_blocking=not blocking_offload)
++            if blocking_offload:
++                _trace_update_memory("actor_model_offload_done", self.rank)
+             log_gpu_memory_usage("After offload actor model during update_actor", logger=logger)
+         if self._is_offload_optimizer:
+-            offload_fsdp_optimizer(optimizer=self.actor_optimizer)
++            if blocking_offload:
++                _trace_update_memory("actor_optimizer_offload_start", self.rank)
++            offload_fsdp_optimizer(optimizer=self.actor_optimizer, non_blocking=not blocking_offload)
++            if blocking_offload:
++                _trace_update_memory("actor_optimizer_offload_done", self.rank)
+             log_gpu_memory_usage("After offload actor optimizer during update_actor", logger=logger)
+ 
+@@ -1348,4 +1357,5 @@
+     @DistProfiler.annotate(color="pink")
+     def update_critic(self, data: DataProto):
++        blocking_offload = os.environ.get("ATPO_SMOKE_BLOCKING_OFFLOAD") == "1"
+         if os.environ.get("ATPO_SMOKE_RELEASE_ROLLOUT_KV") == "1":
+             torch.cuda.reset_peak_memory_stats()
+@@ -1376,7 +1386,15 @@
+ 
+         if self._is_offload_param:
+-            offload_fsdp_model_to_cpu(self.critic_module)
++            if blocking_offload:
++                _trace_update_memory("critic_model_offload_start", self.rank)
++            offload_fsdp_model_to_cpu(self.critic_module, non_blocking=not blocking_offload)
++            if blocking_offload:
++                _trace_update_memory("critic_model_offload_done", self.rank)
+         if self._is_offload_optimizer:
+-            offload_fsdp_optimizer(optimizer=self.critic_optimizer)
++            if blocking_offload:
++                _trace_update_memory("critic_optimizer_offload_start", self.rank)
++            offload_fsdp_optimizer(optimizer=self.critic_optimizer, non_blocking=not blocking_offload)
++            if blocking_offload:
++                _trace_update_memory("critic_optimizer_offload_done", self.rank)
+ 
+         output = output.to("cpu")

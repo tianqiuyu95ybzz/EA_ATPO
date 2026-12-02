@@ -17,3 +17,5 @@
 [Reference 脱离 CPU offload 的双卡实测](REFERENCE_GPU_RESIDENT_20261202.md)
 
 [Rollout 分阶段显存管理与 PPO 验收](ROLLOUT_MEMORY_20261202.md)
+
+[Critic 更新与卸载复核](CRITIC_OFFLOAD_20261202.md)

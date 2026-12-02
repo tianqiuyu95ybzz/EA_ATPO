@@ -38,3 +38,5 @@
 已验证真实轨迹收集及 KV-only、KV+权重释放，显存增量由 CUDA 全局数据确认。当前最后一次运行的 Critic 仅确认进入更新，Actor、实际 optimizer step、Loss/KL/gradient、权重变化、checkpoint 保存和加载，以及 Rollout 恢复和 Actor 同步均还未取得可核验回执。SSH 失去远程命令响应之后没有重复提交 GPU 作业，也未向现有实验或患者服务发送停止信号。此时不满足正式 RL 工程准入。
 
 当前日志和真实配置保留于 `/data1/tianqiuyu/atpo-original-reproduction-20261130/rl-rollout-park-20261202/`。监控文件 `log/watchdog.log`，PPO 输出 `log/ppo.log.tmp`（正常退出后为 `log/ppo.log`），Ray 原始 rank 日志 `/tmp/atpo-closure.njah2jqn/ray/session_latest/logs`。采用以往补丁链后应用本轮 `rollout_kv_phases.patch`，并通过 launcher 的 `ATPO_SMOKE_RELEASE_ROLLOUT_KV=1` 和可选 `ATPO_SMOKE_RELEASE_ROLLOUT_WEIGHTS=1` 开关启用。
+
+[补读 Critic 结果与阻塞式卸载对照](CRITIC_OFFLOAD_20261202.md)
