@@ -11,3 +11,5 @@
 复跑时依次应用 `reference_preflight.patch` 和 `resume_smoke_probe.patch`，开启 `ATPO_REFERENCE_PREFLIGHT=1 ATPO_PPO_PHASE_TRACE=1`。Reference 在正式 rollout 前使用同两例的实际 prompt token 做独立 RPC，验证返回维度及有限值。测试批不进入 PPO。原版单步完成并保存后，用相同 trainer 的原版加载入口验证 Actor、Critic 和 DataLoader 恢复。启动日志先写 `log/ppo.log.tmp`，退出后改名为 `log/ppo.log`，避免触发保护既有日志的启动检查。
 
 [Reference 后端准入、管理员报障摘要与 119 迁移评估](REFERENCE_BACKEND_ADMISSION.md)
+
+[PPO 闭环验收 2026-12-02](PPO_CLOSURE_20261202.md)
