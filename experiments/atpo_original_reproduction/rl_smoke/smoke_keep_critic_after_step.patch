@@ -1,0 +1,10 @@
+--- a/codes/verl/workers/fsdp_workers.py
++++ b/codes/verl/workers/fsdp_workers.py
+@@ -1385,4 +1385,7 @@
+             output = DataProto(batch=None, meta_info={"metrics": metrics})
+ 
++        if os.environ.get("ATPO_SMOKE_KEEP_CRITIC_AFTER_STEP") == "1":
++            self._is_offload_param = False
++            _trace_update_memory("critic_model_kept", self.rank)
+         if self._is_offload_param:
+             if blocking_offload:
