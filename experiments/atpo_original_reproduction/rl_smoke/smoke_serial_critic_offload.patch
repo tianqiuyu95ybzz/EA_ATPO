@@ -1,0 +1,59 @@
+--- a/codes/verl/workers/fsdp_workers.py
++++ b/codes/verl/workers/fsdp_workers.py
+@@ -117,4 +117,46 @@
+ 
+ 
++@torch.no_grad()
++def _smoke_serial_critic_optimizer_offload(optimizer, rank):
++    from datetime import timedelta
++
++    if torch.distributed.get_world_size() != 2 or not optimizer.state:
++        raise RuntimeError("Serialized AdamW offload requires two ranks and initialized optimizer state")
++    group = torch.distributed.new_group(backend="gloo", timeout=timedelta(seconds=180))
++    try:
++        for owner in (0, 1):
++            if rank == owner:
++                trace_phase("worker.critic_serial_offload_turn", rank=rank, chunk_mib=32)
++                moved = 0
++                next_log = 0
++                steps = []
++                for state in optimizer.state.values():
++                    if "step" in state:
++                        steps.append(int(state["step"]))
++                    for key, tensor in state.items():
++                        if not isinstance(tensor, torch.Tensor) or tensor.device.type == "cpu":
++                            continue
++                        if not tensor.is_contiguous() or tensor.layout != torch.strided:
++                            raise RuntimeError("Expected contiguous AdamW state for chunked offload")
++                        target = torch.empty_like(tensor, device="cpu")
++                        src, dst = tensor.view(-1), target.view(-1)
++                        chunk = (32 * 2**20) // tensor.element_size()
++                        for offset in range(0, src.numel(), chunk):
++                            stop = min(offset + chunk, src.numel())
++                            dst[offset:stop].copy_(src[offset:stop], non_blocking=False)
++                            moved += (stop - offset) * tensor.element_size()
++                            if moved >= next_log:
++                                trace_phase("worker.critic_serial_offload_progress", rank=rank, moved_mib=moved // 2**20)
++                                next_log = moved + 2**30
++                        state[key] = target
++                if not moved or not steps or min(steps) < 1:
++                    raise RuntimeError("Critic optimizer state did not record an update")
++                trace_phase("worker.critic_serial_offload_complete", rank=rank, moved_mib=moved // 2**20,
++                            adam_min=min(steps), adam_max=max(steps))
++            torch.distributed.barrier(group=group)
++    finally:
++        torch.distributed.destroy_process_group(group)
++
++
+ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
+     """
+@@ -1397,5 +1439,8 @@
+             if blocking_offload:
+                 _trace_update_memory("critic_optimizer_offload_start", self.rank)
+-            offload_fsdp_optimizer(optimizer=self.critic_optimizer, non_blocking=not blocking_offload)
++            if os.environ.get("ATPO_SMOKE_SERIAL_CRITIC_OFFLOAD") == "1":
++                _smoke_serial_critic_optimizer_offload(self.critic_optimizer, self.rank)
++            else:
++                offload_fsdp_optimizer(optimizer=self.critic_optimizer, non_blocking=not blocking_offload)
+             if blocking_offload:
+                 _trace_update_memory("critic_optimizer_offload_done", self.rank)
