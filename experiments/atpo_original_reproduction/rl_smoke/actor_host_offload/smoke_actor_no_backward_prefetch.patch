@@ -1,0 +1,22 @@
+--- a/verl/workers/fsdp_workers.py
++++ b/verl/workers/fsdp_workers.py
+@@ -307,7 +307,7 @@
+         enable_activation_offload=False,
+     ):
+         from torch import optim
+-        from torch.distributed.fsdp import CPUOffload, MixedPrecision
++        from torch.distributed.fsdp import BackwardPrefetch, CPUOffload, MixedPrecision
+         from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, AutoModelForImageTextToText
+ 
+         from verl.utils.model import get_generation_config, print_model_size, update_model_config
+@@ -494,6 +494,10 @@
+                 device_mesh=self.device_mesh,
+                 use_orig_params=fsdp_config.get("use_orig_params", False),
+                 forward_prefetch=fsdp_config.get("forward_prefetch", False),
++                backward_prefetch=(
++                    None if role == "actor" and os.environ.get("ATPO_SMOKE_ACTOR_NO_BACKWARD_PREFETCH") == "1"
++                    else BackwardPrefetch.BACKWARD_PRE
++                ),
+             )
+         elif fsdp_strategy == "fsdp2":
+             assert CPUOffloadPolicy is not None, "PyTorch version >= 2.4 is required for using fully_shard API (FSDP2)"

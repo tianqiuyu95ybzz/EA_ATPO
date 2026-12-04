@@ -1,0 +1,36 @@
+--- a/verl/workers/fsdp_workers.py
++++ b/verl/workers/fsdp_workers.py
+@@ -804,12 +804,24 @@
+ 
+             output = output.to("cpu")
+ 
++        trim_actor_host = os.environ.get("ATPO_SMOKE_TRIM_ACTOR_HOST") == "1"
++        if trim_actor_host:
++            from verl.workers.actor_offload_memory import snapshot, trim_before_offload
++
++            del data
++            steps = [int(item["step"]) for item in self.actor_optimizer.state.values() if "step" in item]
++            if not steps or min(steps) < 1:
++                raise RuntimeError("Actor AdamW did not record a completed step")
++            trace_phase("worker.actor_adam_step", rank=self.rank, step_min=min(steps), step_max=max(steps))
++            trim_before_offload(self.rank)
+         if self._is_offload_param:
+             if blocking_offload:
+                 _trace_update_memory("actor_model_offload_start", self.rank)
+             offload_fsdp_model_to_cpu(self.actor_module_fsdp, non_blocking=not blocking_offload)
+             if blocking_offload:
+                 _trace_update_memory("actor_model_offload_done", self.rank)
++            if trim_actor_host:
++                snapshot("after_params", self.rank)
+             log_gpu_memory_usage("After offload actor model during update_actor", logger=logger)
+         if self._is_offload_optimizer:
+             if blocking_offload:
+@@ -817,6 +829,8 @@
+             offload_fsdp_optimizer(optimizer=self.actor_optimizer, non_blocking=not blocking_offload)
+             if blocking_offload:
+                 _trace_update_memory("actor_optimizer_offload_done", self.rank)
++            if trim_actor_host:
++                snapshot("after_optimizer", self.rank)
+             log_gpu_memory_usage("After offload actor optimizer during update_actor", logger=logger)
+ 
+         return output
