@@ -1,0 +1,49 @@
+--- a/closure_watchdog.py
++++ b/closure_watchdog.py
+@@ -92,6 +92,8 @@
+         start = time.monotonic()
+         intense_since = None
+         seen = set()
++        checkpoint_progress = None
++        last_checkpoint_progress = start
+         while proc.poll() is None and not tripped.is_set():
+             now = time.monotonic()
+             marks = stages([temp / "ray" / "session_latest" / "logs"])
+@@ -112,6 +114,24 @@
+ 
+             probe = marks.get(("reference_probe.rpc.enter", None))
+             passed = ("reference_probe.pass", None) in marks
++            checkpoint_started = ("trainer.checkpoint.enter", None) in marks
++            if checkpoint_started:
++                parts = []
++                for path in (ROOT / "checkpoints").glob("**/*.pt"):
++                    try:
++                        parts.append((str(path), path.stat().st_size))
++                    except FileNotFoundError:
++                        continue
++                for pid in sorted(family):
++                    try:
++                        counters = Path(f"/proc/{pid}/io").read_text().splitlines()
++                    except (FileNotFoundError, PermissionError, ProcessLookupError):
++                        continue
++                    parts.append((pid, *[line for line in counters if line.startswith(("rchar:", "write_bytes:"))]))
++                progress = (tuple(parts), len(seen))
++                if progress != checkpoint_progress:
++                    checkpoint_progress = progress
++                    last_checkpoint_progress = now
+             reason = None
+             if probe and not passed and time.time() - probe[0] >= 120:
+                 reason = "Reference RPC exceeded 120 seconds"
+@@ -119,8 +139,10 @@
+                 reason = f"sustained I/O pressure {iopsi}; blocked PID count={len(blocked)}"
+             elif not probe and now - start >= 720:
+                 reason = "initialization exceeded 12 minutes"
+-            elif now - start >= 1800:
+-                reason = "Smoke and reload exceeded 30 minutes"
++            elif checkpoint_started and now - last_checkpoint_progress >= 720:
++                reason = "Checkpoint and reload showed no progress for 12 minutes"
++            elif not checkpoint_started and now - start >= 1800:
++                reason = "Training did not reach checkpoint within 30 minutes"
+             if reason:
+                 alarm(reason)
+                 terminate(proc, table, family)

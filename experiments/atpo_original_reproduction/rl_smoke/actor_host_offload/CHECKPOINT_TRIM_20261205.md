@@ -25,3 +25,19 @@
 PYTHONPATH="$PWD/pinned/codes" OMP_NUM_THREADS=2 \
   torchrun --standalone --nproc-per-node=2 test_checkpoint_trim.py "$PWD/tiny_checkpoint"
 ```
+
+## 8B 集成验收（2026-12-05，北京时间）
+
+在 63 的 `rl-integrated-checkpoint-trim-20261205` 只启动了一次正式 SFT 权重和原两例的 PPO Smoke。两例 parquet 与上次逐字节一致。执行前核对了 Checkpoint Trim 源码和 GitHub 基线 `8f4d793b2e34fba99859229bb913b7ee1c5cd438`。两卡均空闲约 84.5 GiB，患者服务健康，整机可用约 242 GiB，I/O 和内存 PSI full 均为 0。训练和内存阈值配置沿用前次。checkpoint 阶段改为检查分片增长、作业读写和阶段进展，不按全程 30 分钟截断正常磁盘写入。已有 30 GiB 主机保护、230 GiB 账号保护和 I/O 停机条件保留。
+
+| 项目 | 结果 |
+| --- | --- |
+| Critic | 双 rank 更新、AdamW Step 2、RPC 回传均确认。阶段 allocated 峰值 63,698 MiB/rank。无持久 Critic 分片可做权重差抽查 |
+| Actor | 双 rank AdamW Step 2、参数及优化器 CPU 卸载、更新 RPC 回传均确认。阶段 allocated 峰值 80,513 MiB/rank，更新边界全局空闲为 2,780 / 2,828 MiB。CPU-only mmap 抽查两个 rank 的已存分片，AdamW Step 均为 2，三个抽样权重合计 83,884,412 个参数值相对 SFT 有变化 |
+| Actor checkpoint | 19:23:30 保存 RPC 返回。两个模型分片各 16,381,706,923 字节，两个优化器分片各 32,762,977,071 字节，两个附加状态分片各 15,141 字节；模型配置和 tokenizer 一同落盘 |
+| Critic checkpoint | 19:23:30 进入 Critic 保存 RPC。19:23:40 看门狗按 30 GiB 主机保护停机，状态 125。Critic 仅创建空目录，DataLoader 文件和全局完成标记均未生成 |
+| 完整重载和 Rollout | 未执行。未验证完整 Step 1 恢复、Rollout 权重同步或下一轮采样 |
+
+Actor 模型分片写完后，MemAvailable 由约 38 GiB 回升到约 67 GiB。Actor 保存收尾时，cgroup anon 由保存入口约 158.6 GiB 降到 trim 后约 128.1–128.7 GiB，两 rank 空闲页锁定池计数在该次 trim 前后均为 22,528 MiB。Actor 重新 CPU offload 完成后，MemAvailable 约 37.7–39.5 GiB，Actor RPC 没有重现上轮退出前的卡点。随后 Critic 保存触发保护，最后采样 MemAvailable 29.99 GiB、账号内存约 220 GiB、Swap 12.00 GiB。现有时序只确认 Critic 保存 RPC 已进入且还没写出分片，该 RPC 内的具体分配未记录，不能将峰值确定归因到某一条代码。没有观察到 CUDA OOM，也没有完整 PPO Loss/KL 汇总落盘。
+
+未重跑实验，原始日志、模型和部分 checkpoint 均留在 63。训练进程已退出，患者服务仍健康。完整 Critic 保存、重载和下一轮采样未验收，正式 RL 尚不准入。
