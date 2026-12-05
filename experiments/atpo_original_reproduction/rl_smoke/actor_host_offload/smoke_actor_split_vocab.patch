@@ -1,0 +1,25 @@
+--- a/verl/workers/fsdp_workers.py
++++ b/verl/workers/fsdp_workers.py
+@@ -482,6 +482,11 @@
+                         raise RuntimeError("GPU-resident Reference requires ref param_offload=false")
+                     cpu_offload = None
+                 trace_phase("reference_worker.cpu_offload_config", rank=self.rank, enabled=cpu_offload is not None)
++            split_actor_vocab = role == "actor" and os.environ.get("ATPO_SMOKE_SPLIT_ACTOR_VOCAB") == "1"
++            if split_actor_vocab:
++                from verl.workers.actor_vocab_wrap import split_vocab_policy, unit_layout
++
++                auto_wrap_policy = split_vocab_policy(actor_module, auto_wrap_policy)
+             actor_module_fsdp = FSDP(
+                 actor_module,
+                 cpu_offload=cpu_offload,
+@@ -499,6 +504,10 @@
+                     else BackwardPrefetch.BACKWARD_PRE
+                 ),
+             )
++            if split_actor_vocab and self.rank == 0:
++                import json
++
++                print("ACTOR_FSDP_UNITS " + json.dumps(unit_layout(actor_module_fsdp, self.world_size)), flush=True)
+         elif fsdp_strategy == "fsdp2":
+             assert CPUOffloadPolicy is not None, "PyTorch version >= 2.4 is required for using fully_shard API (FSDP2)"
+             mp_policy = MixedPrecisionPolicy(
