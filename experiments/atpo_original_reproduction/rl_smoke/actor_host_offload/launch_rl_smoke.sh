@@ -62,6 +62,9 @@ fi
 if [[ ${ATPO_SMOKE_SPLIT_ACTOR_VOCAB:-0} == 1 ]]; then
   trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_SMOKE_SPLIT_ACTOR_VOCAB='1'")
 fi
+if [[ ${ATPO_SMOKE_STREAM_CRITIC_CKPT:-0} == 1 ]]; then
+  trace_args+=("+ray_kwargs.ray_init.runtime_env.env_vars.ATPO_SMOKE_STREAM_CRITIC_CKPT='1'")
+fi
 case "$mode" in
   preview) export CUDA_VISIBLE_DEVICES=; extra=(--cfg job);;
   run)

@@ -1,0 +1,161 @@
+--- a/verl/utils/checkpoint/fsdp_checkpoint_manager.py
++++ b/verl/utils/checkpoint/fsdp_checkpoint_manager.py
+@@ -96,7 +96,7 @@
+             checkpoint_config=checkpoint_config,
+         )
+ 
+-    def load_checkpoint(self, local_path: str, hdfs_path: str = None, del_local_after_load=False):
++    def load_checkpoint(self, local_path: str, hdfs_path: str = None, del_local_after_load=False, *, mmap_state=False):
+         """
+         Load an FSDP checkpoint for this rank.
+ 
+@@ -121,6 +121,7 @@
+             )
+ 
+         # every rank download its own checkpoint
++        load_options = {"map_location": "cpu", "mmap": True} if mmap_state else {}
+         state_dict_cfg = (
+             ShardedStateDictConfig(offload_to_cpu=True if is_cuda_available else False)
+             if self.should_load_model
+@@ -135,15 +136,17 @@
+             if self.should_load_model:
+                 remote_model_path = os.path.join(local_path, f"model_world_size_{self.world_size}_rank_{self.rank}.pt")
+                 local_model_path = copy_to_local(remote_model_path)
+-                model_state_dict = torch.load(local_model_path, weights_only=False)
++                model_state_dict = torch.load(local_model_path, weights_only=False, **load_options)
+                 self.model.load_state_dict(model_state_dict)
++                del model_state_dict
+                 log_with_rank(f"Loaded model from {remote_model_path}", rank=self.rank, logger=logger)
+ 
+             if self.should_load_optimizer:
+                 remote_optim_path = os.path.join(local_path, f"optim_world_size_{self.world_size}_rank_{self.rank}.pt")
+                 local_optim_path = copy_to_local(remote_optim_path)
+-                optimizer_state_dict = torch.load(local_optim_path, weights_only=False)
++                optimizer_state_dict = torch.load(local_optim_path, weights_only=False, **load_options)
+                 self.optimizer.load_state_dict(optimizer_state_dict)
++                del optimizer_state_dict
+                 log_with_rank(f"Loaded optimizer from {remote_optim_path}", rank=self.rank, logger=logger)
+ 
+         if self.should_load_extra:
+@@ -178,7 +181,7 @@
+         # wait for everyone to load checkpoints
+         torch.distributed.barrier()
+ 
+-    def save_checkpoint(self, local_path: str, hdfs_path: str = None, global_step: int = 0, max_ckpt_to_keep=None):
++    def save_checkpoint(self, local_path: str, hdfs_path: str = None, global_step: int = 0, max_ckpt_to_keep=None, *, stream_model=False, phase=None):
+         """
+         Save an FSDP checkpoint for this rank.
+ 
+@@ -226,7 +229,7 @@
+             )
+ 
+         # every rank will save its own model and optim shard
+-        state_dict_cfg = ShardedStateDictConfig(offload_to_cpu=True if is_cuda_available else False)
++        state_dict_cfg = ShardedStateDictConfig(offload_to_cpu=is_cuda_available and not stream_model)
+         optim_cfg = ShardedOptimStateDictConfig(offload_to_cpu=True if is_cuda_available else False)
+         with warnings.catch_warnings():
+             warnings.simplefilter("ignore")
+@@ -236,13 +239,23 @@
+                 extra_path = os.path.join(local_path, f"extra_state_world_size_{self.world_size}_rank_{self.rank}.pt")
+ 
+                 if self.should_save_model:
++                    if phase is not None:
++                        phase("model_state_enter")
+                     model_state_dict = self.model.state_dict()
++                    if phase is not None:
++                        phase("model_state_ready", model_state_dict)
++                        phase("model_write_enter")
+                     torch.save(model_state_dict, model_path)
+                     del model_state_dict
+                     log_with_rank(f"Saved model to {os.path.abspath(model_path)}", rank=self.rank, logger=logger)
+ 
+                 if self.should_save_optimizer:
++                    if phase is not None:
++                        phase("optimizer_state_enter")
+                     optimizer_state_dict = self.optimizer.state_dict()
++                    if phase is not None:
++                        phase("optimizer_state_ready", optimizer_state_dict)
++                        phase("optimizer_write_enter")
+                     torch.save(optimizer_state_dict, optim_path)
+                     del optimizer_state_dict
+                     log_with_rank(f"Saved optim to {os.path.abspath(optim_path)}", rank=self.rank, logger=logger)
+--- a/verl/workers/actor_offload_memory.py
++++ b/verl/workers/actor_offload_memory.py
+@@ -3,6 +3,7 @@
+ import ctypes
+ import gc
+ import os
++import resource
+ from pathlib import Path
+ from time import time
+ 
+@@ -13,7 +14,7 @@
+     return int(fields.get(key, "0").split()[0]) * 1024
+ 
+ 
+-def snapshot(stage, rank):
++def snapshot(stage, rank, *, role="actor", state_bytes=0):
+     root = Path("/sys/fs/cgroup/user.slice") / f"user-{os.getuid()}.slice"
+     memory = dict(line.split() for line in (root / "memory.stat").read_text().splitlines())
+     proc = dict(line.split(":", 1) for line in
+@@ -29,10 +30,14 @@
+         "cg_shmem": int(memory["shmem"]), "cg_current": int((root / "memory.current").read_text()),
+         "cg_swap": int((root / "memory.swap.current").read_text()),
+         "dev_shm_used": (shm.f_blocks - shm.f_bfree) * shm.f_frsize,
++        "gpu_free": torch.cuda.mem_get_info()[0],
++        "gpu_allocated": torch.cuda.memory_allocated(),
++        "gpu_reserved": torch.cuda.memory_reserved(),
++        "state": state_bytes,
+         "pinned": pinned.get("allocated_bytes.current", -1),
+     }
+     stats = " ".join(f"{key}_mib={n / 2**20:.1f}" for key, n in values.items())
+-    print(f"ATPO_PPO_PHASE ts={time():.3f} pid={os.getpid()} event=worker.actor_host_{stage} rank={rank} {stats}", flush=True)
++    print(f"ATPO_PPO_PHASE ts={time():.3f} pid={os.getpid()} event=worker.{role}_host_{stage} rank={rank} major_faults={resource.getrusage(resource.RUSAGE_SELF).ru_majflt} {stats}", flush=True)
+ 
+ 
+ def trim_before_offload(rank, prefix=""):
+--- a/verl/workers/fsdp_workers.py
++++ b/verl/workers/fsdp_workers.py
+@@ -1491,16 +1491,30 @@
+     def save_checkpoint(self, local_path, hdfs_path=None, global_step=0, max_ckpt_to_keep=None):
+         import torch
+ 
++        stream_critic = os.environ.get("ATPO_SMOKE_STREAM_CRITIC_CKPT") == "1"
++        phase = None
++        if stream_critic:
++            from verl.workers.critic_checkpoint_memory import critic_phase
++
++            phase = critic_phase
++            phase("rpc_enter")
+         if self._is_offload_param:
+             load_fsdp_model_to_gpu(self.critic_module)
+ 
++        if phase:
++            phase("model_gpu_ready")
+         self.checkpoint_manager.save_checkpoint(
+-            local_path=local_path, hdfs_path=hdfs_path, global_step=global_step, max_ckpt_to_keep=max_ckpt_to_keep
++            local_path=local_path, hdfs_path=hdfs_path, global_step=global_step, max_ckpt_to_keep=max_ckpt_to_keep,
++            stream_model=stream_critic, phase=phase,
+         )
+ 
++        if phase:
++            phase("files_saved")
+         torch.distributed.barrier()
+         if self._is_offload_param:
+-            offload_fsdp_model_to_cpu(self.critic_module)
++            offload_fsdp_model_to_cpu(self.critic_module, non_blocking=not stream_critic)
++        if phase:
++            phase("rpc_return")
+ 
+     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
+     def load_checkpoint(self, local_path, hdfs_path=None, del_local_after_load=True):
+@@ -1510,7 +1524,8 @@
+             load_fsdp_model_to_gpu(self.critic_module)
+ 
+         self.checkpoint_manager.load_checkpoint(
+-            local_path=local_path, hdfs_path=hdfs_path, del_local_after_load=del_local_after_load
++            local_path=local_path, hdfs_path=hdfs_path, del_local_after_load=del_local_after_load,
++            mmap_state=os.environ.get("ATPO_SMOKE_STREAM_CRITIC_CKPT") == "1",
+         )
+ 
+         torch.distributed.barrier()

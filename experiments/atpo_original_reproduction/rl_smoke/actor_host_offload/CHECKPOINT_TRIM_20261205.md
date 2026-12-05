@@ -41,3 +41,24 @@ PYTHONPATH="$PWD/pinned/codes" OMP_NUM_THREADS=2 \
 Actor 模型分片写完后，MemAvailable 由约 38 GiB 回升到约 67 GiB。Actor 保存收尾时，cgroup anon 由保存入口约 158.6 GiB 降到 trim 后约 128.1–128.7 GiB，两 rank 空闲页锁定池计数在该次 trim 前后均为 22,528 MiB。Actor 重新 CPU offload 完成后，MemAvailable 约 37.7–39.5 GiB，Actor RPC 没有重现上轮退出前的卡点。随后 Critic 保存触发保护，最后采样 MemAvailable 29.99 GiB、账号内存约 220 GiB、Swap 12.00 GiB。现有时序只确认 Critic 保存 RPC 已进入且还没写出分片，该 RPC 内的具体分配未记录，不能将峰值确定归因到某一条代码。没有观察到 CUDA OOM，也没有完整 PPO Loss/KL 汇总落盘。
 
 未重跑实验，原始日志、模型和部分 checkpoint 均留在 63。训练进程已退出，患者服务仍健康。完整 Critic 保存、重载和下一轮采样未验收，正式 RL 尚不准入。
+
+## Critic 保存入口修复与 8B 集成复验（2026-12-05，北京时间）
+
+固定源码 `25af83688c06917f94245a4db06be7d0924c090c`，基线报告 `26f99cdb50b621c43a62bbdc3595a18b69318dcf`。运行目录位于 63 的 `rl-critic-checkpoint-stream-20261205`。保持 30 GiB 主机内存保护、230 GiB 账号保护和现有 I/O 停机规则，未修改 Swap。使用相同正式 SFT 和两例 parquet。Actor 保存 RPC 和 Critic 保存 RPC 仍按原顺序串行。
+
+### 峰值来源与独立验证
+
+旧运行仅确认 Critic 保存 RPC 进入后停机，历史日志没有记录失败的具体语句。固定版 PyTorch 的 sharded state_dict hook 在 `offload_to_cpu=True` 时为每个参数创建 CPU shard，累计保留到模型写盘。使用实际 8B Critic 配置、FP32 参数分片和每 rank 28,871.2 MiB 的合成常驻 AdamW 状态独立复刻，排除小模型尺寸不足导致的错判。基线在 `model.state_dict()` 前后，两个 Worker 合计 PSS 上升 **28.20 GiB**，cgroup 匿名内存也上升约 28.20 GiB。普通文件页和共享内存未出现同量级增长。新路径同一阶段合计 PSS 仅增加约 1.3 MiB，GPU 多驻留约 14,436.6 MiB/rank 的分片。最初的 BF16 探针对应一半状态规模，未用于 FP32 节省量。
+
+`ATPO_SMOKE_STREAM_CRITIC_CKPT=1` 仅用于 Critic。保持 FSDP sharded checkpoint 的每 rank 状态及原有文件结构，保留模型分片在 GPU，交给 PyTorch ZIP 序列化按 storage 搬到 CPU 写盘。额外的 CPU 峰值从一整份模型分片变成按 storage 的临时搬运。针对 Critic 增加 RPC、GPU 就绪、state_dict 建立、写盘、优化器和退出的各边界采样。计数包含 RSS、PSS、USS、cgroup anon/file/shmem、Swap、major faults、GPU 内存和去重后实际 storage 大小。启用同一开关时，Critic 重载通过 CPU mmap，Actor 重载路径不变。独立小 Qwen 已核对两个角色和两个 rank 的权重、AdamW、scheduler 与 CPU RNG，均能保存及恢复。
+
+### 唯一一次 8B 集成执行
+
+- 21:46:45 启动。Actor/Critic 双 rank 完成 AdamW Step 3，两个训练 RPC 都返回。CPU-only mmap 抽样核对两个角色的持久权重与正式 SFT，Actor/Critic 分别有 83,863,486 / 83,883,108 个抽样权重元素变化，四份 AdamW Step 均为 3。
+- 22:15:54 Actor 保存已回传，两 rank 收到 Critic 保存 RPC。Critic 模型已经在 GPU，就绪阶段没有可见的额外主机分配。state_dict 建立前后，MemAvailable 约 38,797 → 38,818 MiB，cgroup anon 约 162,568 MiB，普通文件页约 15,035–15,037 MiB，shmem 约 45,624 MiB。每 rank 生成 14,435.6 MiB 的模型分片；GPU 0 全局空闲从约 70,100 降到 49,952 MiB。构建时 major faults 增加 178/207，未重现原保存入口的内存坠落。
+- 22:36:54 Critic 保存 RPC 和整组 checkpoint 均返回，文件共 189,111,024,583 字节，包含 Actor/Critic 各 6 个分片及 DataLoader 文件。验证了全部 13 个归档的 ZIP 元数据及四份 scheduler/RNG 字段；全局完成标记为 1。权重及优化器按上述抽样核对，未做全量逐张量校验。
+- 实际重载读到 Global Step 1，22:43:01 两个 Actor 模型分片加载完成。随后在 Actor 优化器加载完成前，整机最低 MemAvailable 29.93 GiB，账号约 220 GiB、Swap 12.00 GiB。22:49:50 看门狗记录 125。完整 AdamW、scheduler、RNG 恢复未验收。Critic 重载、Rollout 显存恢复、权重同步和下一轮采样未执行。保存产物保留，未自动重跑，患者服务复查 HTTP 200。
+
+### 复现与后续边界
+
+应用 `smoke_critic_checkpoint_stream.patch`，并将 `critic_checkpoint_memory.py` 放到 `pinned/codes/verl/workers/`。在上轮原配置中增设 `ATPO_SMOKE_STREAM_CRITIC_CKPT=1`。小测试与 8B State Dict 尺寸探针分别为 `test_critic_checkpoint_stream.py` 和 `probe_critic_checkpoint_scale.py`，后者用 `guard_checkpoint_probe.py` 复用同一内存线。完整 Step 1 checkpoint 已有，可单独验证恢复，无需再重做 PPO 更新或保存。优先检查 Actor 优化器重载时是否同时保留旧状态和新读入的张量。正式 RL 尚未准入。
