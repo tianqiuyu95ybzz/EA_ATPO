@@ -1,0 +1,97 @@
+--- a/recipe/atpo/mt_trainer.py
++++ b/recipe/atpo/mt_trainer.py
+@@ -979,10 +979,13 @@
+             self.config.trainer.get("max_critic_ckpt_to_keep", None) if not remove_previous_ckpt_in_save else 1
+         )
+ 
++        trace_phase("trainer.checkpoint.actor.enter")
+         self.actor_rollout_wg.save_checkpoint(
+             actor_local_path, actor_remote_path, self.global_steps, max_ckpt_to_keep=max_actor_ckpt_to_keep
+         )
+ 
++        trace_phase("trainer.checkpoint.actor.exit")
++
+         if self.use_critic:
+             critic_local_path = os.path.join(local_global_step_folder, "critic")
+             critic_remote_path = (
+@@ -990,9 +993,11 @@
+                 if self.config.trainer.default_hdfs_dir is None
+                 else os.path.join(self.config.trainer.default_hdfs_dir, f"global_step_{self.global_steps}", "critic")
+             )
++            trace_phase("trainer.checkpoint.critic.enter")
+             self.critic_wg.save_checkpoint(
+                 critic_local_path, critic_remote_path, self.global_steps, max_ckpt_to_keep=max_critic_ckpt_to_keep
+             )
++            trace_phase("trainer.checkpoint.critic.exit")
+ 
+         # save dataloader
+         local_mkdir_safe(local_global_step_folder)
+--- a/verl/utils/checkpoint/fsdp_checkpoint_manager.py
++++ b/verl/utils/checkpoint/fsdp_checkpoint_manager.py
+@@ -238,11 +238,13 @@
+                 if self.should_save_model:
+                     model_state_dict = self.model.state_dict()
+                     torch.save(model_state_dict, model_path)
++                    del model_state_dict
+                     log_with_rank(f"Saved model to {os.path.abspath(model_path)}", rank=self.rank, logger=logger)
+ 
+                 if self.should_save_optimizer:
+                     optimizer_state_dict = self.optimizer.state_dict()
+                     torch.save(optimizer_state_dict, optim_path)
++                    del optimizer_state_dict
+                     log_with_rank(f"Saved optim to {os.path.abspath(optim_path)}", rank=self.rank, logger=logger)
+ 
+                 if self.should_save_extra:
+@@ -252,6 +254,7 @@
+                         "rng": self.get_rng_state(),
+                     }
+                     torch.save(extra_state_dict, extra_path)
++                    del extra_state_dict
+                     log_with_rank(f"Saved extra_state to {os.path.abspath(extra_path)}", rank=self.rank, logger=logger)
+ 
+         if self.rank == 0:
+--- a/verl/workers/actor_offload_memory.py
++++ b/verl/workers/actor_offload_memory.py
+@@ -35,10 +35,10 @@
+     print(f"ATPO_PPO_PHASE ts={time():.3f} pid={os.getpid()} event=worker.actor_host_{stage} rank={rank} {stats}", flush=True)
+ 
+ 
+-def trim_before_offload(rank):
+-    snapshot("before_trim", rank)
++def trim_before_offload(rank, prefix=""):
++    snapshot(prefix + "before_trim", rank)
+     torch.cuda.synchronize()
+     gc.collect()
+     torch._C._host_emptyCache()
+     ctypes.CDLL(None).malloc_trim(0)
+-    snapshot("after_trim", rank)
++    snapshot(prefix + "after_trim", rank)
+--- a/verl/workers/fsdp_workers.py
++++ b/verl/workers/fsdp_workers.py
+@@ -995,6 +995,12 @@
+         # only support save and load ckpt for actor
+         assert self._is_actor
+ 
++        trim_host = os.environ.get("ATPO_SMOKE_TRIM_ACTOR_HOST") == "1" and self._is_offload_param
++        if trim_host:
++            from verl.workers.actor_offload_memory import snapshot, trim_before_offload
++
++            snapshot("checkpoint_enter", self.rank)
++
+         if self._is_offload_param:
+             load_fsdp_model_to_gpu(self.actor_module_fsdp)
+ 
+@@ -1035,7 +1041,12 @@
+             )
+ 
+         if self._is_offload_param:
+-            offload_fsdp_model_to_cpu(self.actor_module_fsdp)
++            if trim_host:
++                trim_before_offload(self.rank, prefix="checkpoint_")
++                dist.barrier()
++            offload_fsdp_model_to_cpu(self.actor_module_fsdp, non_blocking=not trim_host)
++            if trim_host:
++                snapshot("checkpoint_after_params", self.rank)
+ 
+     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
+     def load_checkpoint(self, local_path, hdfs_path=None, del_local_after_load=False):
